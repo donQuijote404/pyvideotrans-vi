@@ -2,6 +2,7 @@
 *.srt
 *.7z
 *.spec
+!packaging/windows/sp.spec
 *.ui
 *.bak
 *.bat

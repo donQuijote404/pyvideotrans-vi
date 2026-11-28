@@ -1,0 +1,136 @@
+name: Build Windows (Vietnamese)
+
+# Builds the Windows GUI/CLI bundle in two variants:
+#   gpu - PyTorch CUDA 12.8 (NVIDIA cards)
+#   cpu - PyTorch CPU only (smaller, runs everywhere)
+# Manual run: Actions > "Build Windows (Vietnamese)" > Run workflow  -> pre-release "build-<run number>"
+# Release:    push a tag like vi-v4.19.1                              -> GitHub Release with the .7z parts
+# The repository is private: release assets don't count against the small Actions artifact
+# storage quota of private repos, so builds are published as (pre-)releases, not artifacts.
+
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: Variant to build
+        type: choice
+        options: [both, gpu, cpu]
+        default: both
+  push:
+    tags: ['vi-v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-windows-vi-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: windows-${{ matrix.variant }}
+    runs-on: windows-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON((github.event_name == 'workflow_dispatch' && inputs.variant != 'both') && format('["{0}"]', inputs.variant) || '["gpu","cpu"]') }}
+    env:
+      PYTHONUTF8: '1'
+      UV_LINK_MODE: copy
+      UV_HTTP_TIMEOUT: '600'
+      APP_DIR: dist/pyvideotrans-vi
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Disk space
+        run: Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+
+      - name: Install dependencies (uv.lock)
+        run: uv sync --frozen
+
+      - name: Switch PyTorch to CPU wheels
+        if: matrix.variant == 'cpu'
+        run: uv pip install --reinstall --no-deps "torch==2.7.1" "torchaudio==2.7.1" --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Show PyTorch build
+        run: uv run --no-sync python -c "import torch; print(torch.__version__, 'cuda', torch.version.cuda)"
+
+      - name: Vietnamese text normalizer tests
+        run: uv run --no-sync pytest -q -p no:cacheprovider tests/test_vi_tn.py
+
+      - name: Full test suite (informational)
+        continue-on-error: true
+        run: uv run --no-sync pytest -q -p no:cacheprovider tests
+
+      - name: Version
+        id: ver
+        run: |
+          $v = (Select-String -Path videotrans/__init__.py -Pattern 'VERSION = "(.+)"').Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $v = $env:GITHUB_REF_NAME -replace '^vi-', '' }
+          "version=$v-vi" >> $env:GITHUB_OUTPUT
+
+      - name: PyInstaller
+        run: uv run --no-sync pyinstaller packaging/windows/sp.spec --noconfirm --clean --distpath dist --workpath build
+
+      - name: Assemble bundle
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./packaging/windows/assemble.ps1 -Dist $env:APP_DIR -Variant ${{ matrix.variant }} -Version ${{ steps.ver.outputs.version }}
+
+      - name: Smoke test - CLI selftest
+        run: |
+          $env:PYVT_SELFTEST_ALLOW = "$PWD/packaging/windows/selftest_allow.txt"
+          & "$env:APP_DIR/cli.exe" --selftest
+          if ($LASTEXITCODE -ne 0) { throw "selftest failed ($LASTEXITCODE)" }
+          & "$env:APP_DIR/cli.exe" --list languages | Select-Object -First 15
+          if ($LASTEXITCODE -ne 0) { throw "cli --list failed ($LASTEXITCODE)" }
+
+      - name: Smoke test - GUI starts
+        run: |
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          $p = Start-Process -FilePath "$env:APP_DIR/sp.exe" -WorkingDirectory $env:APP_DIR -PassThru
+          Start-Sleep -Seconds 90
+          $alive = -not $p.HasExited
+          if ($alive) { taskkill /T /F /PID $p.Id | Out-Null }
+          Get-ChildItem "$env:APP_DIR/logs" -File -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName -Tail 60 }
+          if (Test-Path "$env:APP_DIR/start_error.txt") { Get-Content "$env:APP_DIR/start_error.txt"; throw 'start_error.txt was written' }
+          if (-not $alive) { throw "sp.exe exited early (code $($p.ExitCode))" }
+
+      - name: Remove files created by the smoke tests
+        if: always()
+        run: |
+          foreach ($f in 'params.json','cfg.json','codec.json','ass.json','languages.json','webui_state.json','devices.json','glossary.txt') {
+            Remove-Item "$env:APP_DIR/videotrans/$f" -ErrorAction SilentlyContinue }
+          foreach ($d in 'logs','tmp','models','output') {
+            if (Test-Path "$env:APP_DIR/$d") { Get-ChildItem "$env:APP_DIR/$d" -Force | Remove-Item -Recurse -Force } }
+          Remove-Item "$env:APP_DIR/start_error.txt" -ErrorAction SilentlyContinue
+
+      - name: Package (.7z, split at 1900 MB for GitHub Releases)
+        run: |
+          New-Item -ItemType Directory -Force release | Out-Null
+          $name = "pyvideotrans-${{ steps.ver.outputs.version }}-win64-${{ matrix.variant }}.7z"
+          7z a -t7z -mx=5 -mmt=on -v1900m "release/$name" $env:APP_DIR
+          if ($LASTEXITCODE -ne 0) { throw '7z failed' }
+          Get-ChildItem release | Format-Table Name, @{n='MB';e={[math]::Round($_.Length/1MB)}}
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('build-{0}', github.run_number) }}
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ github.ref_type != 'tag' }}
+          name: ${{ github.ref_type == 'tag' && format('pyVideoTrans {0} (Windows)', steps.ver.outputs.version) || format('Test build {0} - {1}', github.run_number, steps.ver.outputs.version) }}
+          files: release/*
+          body: |
+            Bản tiếng Việt cho Windows 10/11.
+            - gpu: máy có card NVIDIA (driver hỗ trợ CUDA 12.8)
+            - cpu: mọi máy, nhẹ hơn
+            Tải tất cả các phần .7z.00x của một bản về cùng thư mục, dùng 7-Zip giải nén tệp .7z.001, rồi chạy sp.exe.

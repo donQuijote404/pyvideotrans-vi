@@ -1,5 +1,7 @@
 name: Compile Python
-on: [push]
+# Superseded by build-windows-vi.yml (this job references sp.spec / requirements-win-gpu.txt,
+# which are not in the repository); kept for manual use only.
+on: workflow_dispatch
 jobs:
   pyinstaller-build:
     runs-on: windows-latest
