@@ -1209,6 +1209,17 @@
   "Text alignment failed": "文字对齐时失败，请尝试将发音语言设为 自动检测 后重试",
   "The native Vulkan may be disabled or unavailable. Please disable hardware acceleration and try again": "本机vulkan可能被禁用或不可用，请取消 硬件加速后重试",
   "You may need to upgrade audio.cpp. Please delete the {} folder, then re-execute the automatic download of the latest audio.cpp, or manually update audio_cpp": "可能需要升级 audio.cpp ，请删掉 {}，然后重新执行自动下载最新audio.cpp，或手动更新audio_cpp",
-  "AI aggregation platform": "AI大模型聚合平台　▸"
-
+  "AI aggregation platform": "AI大模型聚合平台　▸",
+  "Tencent Translate": "腾讯翻译",
+  "Glossary ID": "术语库id",
+  "Glossary IDs, separated by commas": "术语库id,多个以英文逗号隔开",
+  "gptsovits_role_label": "参考音频#音频文字内容#语言代码 (必须是wav音频，时长在3-10秒，否则报400错误)",
+  "Must be checked when using api_v2.py": "如果是api_v2.py,则必须选中",
+  "gptsovits_role_placeholder": "在此填写参考音频信息,一行一组，音频必须是wav格式，时长必须在3-10秒之内，否则会报400错误\n音频放在GPT-SoVITS项目根目录下，在此填写带后缀wav名称\n填写示例格式如下\n\n123.wav#你好啊我的朋友#zh\n\n示例解释:123.wav 是wav格式的音频文件，放在GPT-SoVITS根下，时长在3-10秒内，中间文字是该音频对应文本，zh代表该文本语言代码",
+  "gptsovits_api_placeholder": "填写API地址,非webui地址，启动api.py或api_v2.py，默认http://127.0.0.1:9880",
+  "Enter secret key": "填写密钥",
+  "zijie_recogn_tips": "字节火山有太多名称类似的语音识别产品，只有【语音识别大模型】下【大模型录音文件极速版识别API】才可在此使用\n其他字节大模型语音识别产品，或无法直接上传本地文件，或有其他限制，目前极速版最适合。\n这和【字节火山字幕生成】也非同个产品，本API支持语言更多效果更好，并且支持说话人识别\n使用前请务必 ",
+  "separate_tips": "如果文件过大，或频繁分离出错，建议选择独立分离工具，比如uvr5\ngithub.com/Anjok07/ultimatevocalremovergui/releases",
+  "Please enter the Azure speech key": "填写Azure speech key",
+  "No custom voices found": "没有自己的声音"
 }

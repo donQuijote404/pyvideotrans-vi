@@ -20,6 +20,7 @@ Usage examples:
 
 import asyncio
 import multiprocessing
+import os
 import sys
 import re
 import argparse
@@ -34,7 +35,7 @@ if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 # ---------------------------------------------------------------------------
-# TEXT_DB — bilingual (zh/en) strings for all CLI output
+# TEXT_DB — zh/en strings for all CLI output (vi added below)
 # ---------------------------------------------------------------------------
 TEXT_DB: Dict[str, Dict[str, str]] = {
     # --- Log messages ---
@@ -173,6 +174,69 @@ TEXT_DB: Dict[str, Dict[str, str]] = {
     "list_models_header":    {"zh": "\n=== faster-whisper 可用模型 ===", "en": "\n=== faster-whisper Models ==="},
 }
 
+# Vietnamese (vi) strings; keys missing here fall back to English
+_TEXT_DB_VI: Dict[str, str] = {
+    "exec_stt_task": "[Tác vụ] Chuyển giọng nói thành văn bản (STT)",
+    "exec_tts_task": "[Tác vụ] Lồng tiếng (TTS)",
+    "exec_sts_task": "[Tác vụ] Dịch phụ đề (STS)",
+    "exec_vtv_task": "[Tác vụ] Dịch video (VTV)",
+    "process_file": "[Tệp] {}",
+    "param_list": "[Tham số] {}",
+    "output_dir": "[Thư mục đầu ra] {}",
+    "done": "[Xong] Tác vụ đã hoàn tất",
+    "failed": "[Lỗi] Tác vụ gặp lỗi: {}",
+    "cli_desc": "pyVideoTrans - chế độ dòng lệnh\nTài liệu: https://pyvideotrans.com/cli",
+    "help_task": "Loại tác vụ: stt (giọng nói thành văn bản), tts (lồng tiếng), sts (dịch phụ đề), vtv (dịch video)",
+    "help_name": "Đường dẫn tuyệt đối của tệp cần xử lý (đặt trong dấu ngoặc kép nếu có khoảng trắng)",
+    "help_list": "Liệt kê tùy chọn: providers (kênh), languages (ngôn ngữ), models (mô hình)",
+    "help_output_dir": "Thư mục đầu ra (mặc định: thư mục _video_out cạnh tệp đầu vào)",
+    "help_log_level": "Mức log: DEBUG, INFO, WARNING, ERROR (mặc định: WARNING)",
+    "help_verbose": "Hiển thị chi tiết (tương đương --log-level INFO)",
+    "help_quiet": "Chế độ im lặng, chỉ in lỗi",
+    "group_stt": "Tham số STT (chuyển giọng nói thành văn bản)",
+    "help_recogn_type": "Số hiệu kênh nhận dạng giọng nói",
+    "help_detect_lang": "Ngôn ngữ nói trong âm thanh/video",
+    "help_model_name": "Tên mô hình nhận dạng giọng nói\nfaster-whisper(0) và openai-whisper(1) có thể chọn: {}\nKênh khác: xem trong giao diện",
+    "help_cuda": "Bật tăng tốc CUDA",
+    "help_remove_noise": "Bật khử nhiễu",
+    "help_enable_diariz": "Bật phân biệt người nói",
+    "help_nums_diariz": "Số lượng người nói",
+    "help_rephrase": "Chia lại câu (0=mặc định, 1=dùng LLM)",
+    "help_fix_punc": "Khôi phục dấu câu",
+    "group_tts": "Tham số TTS (lồng tiếng)",
+    "help_tts_type": "Số hiệu kênh lồng tiếng",
+    "help_voice_role": "Tên giọng đọc (bắt buộc với TTS)",
+    "help_voice_rate": "Tốc độ đọc (vd +20%%, -10%%)",
+    "help_volume": "Âm lượng (vd +50%%, -30%%)",
+    "help_pitch": "Cao độ (vd +10Hz, -5Hz)",
+    "help_voice_autorate": "Tự tăng tốc âm thanh để khớp phụ đề",
+    "help_align_sub_audio": "Buộc chỉnh phụ đề để khớp âm thanh",
+    "group_trans": "Tham số dịch",
+    "help_translate_type": "Số hiệu kênh dịch",
+    "help_source_lang": "Mã ngôn ngữ nguồn (STS mặc định auto, VTV bắt buộc)",
+    "help_target_lang": "Mã ngôn ngữ đích (bắt buộc)",
+    "group_vtv": "Tham số bổ sung cho VTV (dịch video)",
+    "help_video_autorate": "Tự làm chậm video để khớp phụ đề",
+    "help_is_separate": "Tách giọng nói và âm thanh nền",
+    "help_recogn2pass": "Nhận dạng giọng nói lần hai",
+    "help_subtitle_type": "Loại phụ đề (0=không, 1=cứng, 2=mềm, 3=cứng song ngữ, 4=mềm song ngữ)",
+    "help_clear_cache": "Xóa bộ nhớ đệm sau khi xong (mặc định)",
+    "help_no_clear_cache": "Không xóa bộ nhớ đệm",
+    "err_missing_task": "Thiếu tham số --task, chọn một trong: stt, tts, sts, vtv\nDùng --help để xem hướng dẫn",
+    "err_file_not_found": "Không tìm thấy tệp: {}\nKiểm tra lại đường dẫn, đặt đường dẫn có khoảng trắng trong dấu ngoặc kép",
+    "err_tts_role_required": "Chế độ TTS bắt buộc có --voice_role\nDùng --list providers để xem các kênh và giọng đọc",
+    "err_sts_target_required": "Bắt buộc có --target_language_code\nDùng --list languages để xem các ngôn ngữ",
+    "err_vtv_missing": "Chế độ VTV thiếu tham số bắt buộc: {}",
+    "list_providers_header": "\n=== Các kênh khả dụng ===\n\n--- Nhận dạng giọng nói (STT) ---",
+    "list_trans_header": "\n--- Dịch ---",
+    "list_tts_header": "\n--- Lồng tiếng (TTS) ---",
+    "list_languages_header": "\n=== Mã ngôn ngữ khả dụng ===",
+    "list_models_header": "\n=== Mô hình faster-whisper khả dụng ===",
+}
+for _k, _v in _TEXT_DB_VI.items():
+    if _k in TEXT_DB:
+        TEXT_DB[_k]["vi"] = _v
+
 
 # ---------------------------------------------------------------------------
 # tr() — translation helper
@@ -194,6 +258,61 @@ def tr(key: str, *args) -> str:
         return text.format(*args)
     return text
 
+
+
+# ---------------------------------------------------------------------------
+# --selftest: import every videotrans module (Windows build smoke test)
+# ---------------------------------------------------------------------------
+_SELFTEST_LIBS = [
+    "PySide6.QtWidgets", "torch", "torchaudio", "faster_whisper", "ctranslate2",
+    "edge_tts", "av", "soundfile", "pydub", "onnxruntime", "transformers",
+    "openai", "requests", "numpy", "zhconv",
+]
+
+
+def run_selftest() -> int:
+    """Import all videotrans modules and key libraries; print failures.
+
+    Module names listed (one per line) in the file named by the environment
+    variable PYVT_SELFTEST_ALLOW may fail without failing the self-test.
+    """
+    import importlib
+    import pkgutil
+    import videotrans
+
+    allow = set()
+    allow_file = os.environ.get("PYVT_SELFTEST_ALLOW")
+    if allow_file and Path(allow_file).is_file():
+        allow = {l.strip() for l in Path(allow_file).read_text(encoding="utf-8").splitlines()
+                 if l.strip() and not l.startswith("#")}
+
+    failures = []
+    names = []
+    for m in pkgutil.walk_packages(videotrans.__path__, "videotrans.",
+                                   onerror=lambda n: failures.append((n, "package walk failed"))):
+        names.append(m.name)
+    # update_ffmpeg is a script: importing it downloads and replaces ffmpeg
+    skip = {"videotrans.task.update_ffmpeg"}
+    for name in [n for n in names if n not in skip] + _SELFTEST_LIBS:
+        try:
+            importlib.import_module(name)
+        except BaseException as e:  # noqa: BLE001 - report everything, incl. SystemExit from bad imports
+            failures.append((name, f"{type(e).__name__}: {e}"))
+
+    try:
+        import torch
+        print(f"torch {torch.__version__}, cuda build: {torch.version.cuda}, cuda available: {torch.cuda.is_available()}")
+    except BaseException:
+        pass
+    print(f"selftest: {len(names)} videotrans modules, {len(_SELFTEST_LIBS)} libraries checked")
+    hard = [(n, err) for n, err in failures if n not in allow]
+    for n, err in failures:
+        print(f"{'ALLOWED' if n in allow else 'FAIL'} {n}: {err}")
+    if len(names) < 100:
+        print(f"FAIL only {len(names)} videotrans modules found; package discovery is broken")
+        return 1
+    print(f"selftest: {len(hard)} failure(s)")
+    return 1 if hard else 0
 
 # ---------------------------------------------------------------------------
 # Task execution functions
@@ -330,6 +449,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     parser.add_argument('--version', action='version', version='%(prog)s 4.03')
+    # Hidden: used by the Windows build CI to check the frozen app can import its modules
+    parser.add_argument('--selftest', action='store_true', help=argparse.SUPPRESS)
 
     parser.add_argument('--task', type=str, choices=['stt', 'tts', 'sts', 'vtv'],
                         help=tr("help_task"))
@@ -531,11 +652,15 @@ def main() -> int:
     from videotrans.configure.config import defaulelang, app_cfg
 
     # Set language for CLI output
-    set_lang(defaulelang if defaulelang in ('zh', 'en') else 'en')
+    _cli_lang = (defaulelang or 'en').split('_')[0].lower()
+    set_lang(_cli_lang if _cli_lang in ('zh', 'en', 'vi') else 'en')
 
     # Build parser and parse args
     parser = build_parser()
     args = parser.parse_args()
+
+    if args.selftest:
+        return run_selftest()
 
     # Handle --list before other validation
     if args.list:

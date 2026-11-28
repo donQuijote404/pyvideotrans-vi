@@ -1210,6 +1210,17 @@
   "Text alignment failed": "Text alignment failed. Please try setting the pronunciation language to [Auto Detect] and try again",
   "The native Vulkan may be disabled or unavailable. Please disable hardware acceleration and try again": "The native Vulkan may be disabled or unavailable. Please disable hardware acceleration and try again",
   "You may need to upgrade audio.cpp. Please delete the {} folder, then re-execute the automatic download of the latest audio.cpp, or manually update audio_cpp": "You may need to upgrade audio.cpp. Please delete the {}, then re-execute the automatic download of the latest audio.cpp, or manually update audio_cpp",
-  "AI aggregation platform": "AI Model Aggregation Platform　▸"
-
+  "AI aggregation platform": "AI Model Aggregation Platform　▸",
+  "Tencent Translate": "Tencent Translate",
+  "Glossary ID": "Glossary ID",
+  "Glossary IDs, separated by commas": "Glossary IDs, separated by commas",
+  "gptsovits_role_label": "Reference audio#Audio transcript#Language code (must be a 3-10 second WAV file, otherwise a 400 error is returned)",
+  "Must be checked when using api_v2.py": "Must be checked when using api_v2.py",
+  "gptsovits_role_placeholder": "Enter reference audio info here, one per line. The audio must be WAV and 3-10 seconds long, otherwise a 400 error is returned.\nPut the audio in the GPT-SoVITS project root and enter the .wav file name here.\nExample:\n\n123.wav#Hello my friend#en\n\nExplanation: 123.wav is a WAV file in the GPT-SoVITS root, 3-10 seconds long; the middle text is its transcript; en is the language code of that text",
+  "gptsovits_api_placeholder": "API address (not the WebUI address). Start api.py or api_v2.py; default http://127.0.0.1:9880",
+  "Enter secret key": "Enter secret key",
+  "zijie_recogn_tips": "ByteDance Volcengine has many similarly named ASR products. Only the [Recording File Fast Recognition API] under [Large Model Speech Recognition] works here.\nOther ByteDance ASR products either cannot upload local files directly or have other limits; the fast edition fits best.\nIt is also a different product from [ByteDance Volcengine Subtitle Generation]: it supports more languages, gives better results and supports speaker diarization.\nBefore use, please ",
+  "separate_tips": "If the file is large or separation keeps failing, use a standalone separation tool such as UVR5\ngithub.com/Anjok07/ultimatevocalremovergui/releases",
+  "Please enter the Azure speech key": "Please enter the Azure speech key",
+  "No custom voices found": "No custom voices found"
 }

@@ -88,10 +88,10 @@ class Ui_tencent(QDialog):
         QtCore.QMetaObject.connectSlotsByName(form)
 
     def retranslateUi(self, form):
-        form.setWindowTitle("腾讯翻译")
+        form.setWindowTitle(tr("Tencent Translate"))
         self.label.setText("SecretId")
-        self.label_term.setText("术语库id")
-        self.tencent_term.setPlaceholderText("术语库id,多个以英文逗号隔开")
+        self.label_term.setText(tr("Glossary ID"))
+        self.tencent_term.setPlaceholderText(tr("Glossary IDs, separated by commas"))
         self.label_2.setText("SecretKey")
         self.set_tencent.setText(tr("Save"))
         self.test.setText(tr("Test"))

@@ -138,7 +138,7 @@ class AppSettings:
 
     def _get_defaults(self) -> Dict:
         _d = {
-            "lang": "",
+            "lang": "vi_VN",
             "Faster_Whisper_XXL": "",
             "Whisper_cpp": "",
             "crf": 23,

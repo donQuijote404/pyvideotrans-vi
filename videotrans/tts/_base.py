@@ -237,6 +237,9 @@ class BaseTTS(BaseCon):
             elif _lang == 'en':
                 from videotrans.util.en_tn import EnglishNormalizer
                 normalizer = EnglishNormalizer()
+            elif _lang == 'vi':
+                from videotrans.util.vi_tn import VietnameseNormalizer
+                normalizer = VietnameseNormalizer()
 
         for i, it in enumerate(self.queue_tts):
             if it['text'].strip() and normalizer:

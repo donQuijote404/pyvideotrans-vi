@@ -1277,5 +1277,17 @@
   "維吾爾文": "ug",
   "The native Vulkan may be disabled or unavailable. Please disable hardware acceleration and try again": "本機vulkan可能被停用或無法使用，請取消硬體加速後重試",
   "You may need to upgrade audio.cpp. Please delete the {} folder, then re-execute the automatic download of the latest audio.cpp, or manually update audio_cpp": "可能需要升級 audio.cpp，請刪掉 {}，然後重新執行自動下載最新audio.cpp，或手動更新audio_cpp",
-  "AI aggregation platform": "AI大模型聚合平台　▸"
+  "AI aggregation platform": "AI大模型聚合平台　▸",
+  "Tencent Translate": "騰訊翻譯",
+  "Glossary ID": "術語庫id",
+  "Glossary IDs, separated by commas": "術語庫id,多個以英文逗號隔開",
+  "gptsovits_role_label": "參考音訊#音訊文字內容#語言代碼 (必須是wav音訊，時長在3-10秒，否則報400錯誤)",
+  "Must be checked when using api_v2.py": "如果是api_v2.py,則必須選中",
+  "gptsovits_role_placeholder": "在此填寫參考音訊資訊,一行一組，音訊必須是wav格式，時長必須在3-10秒之內，否則會報400錯誤\n音訊放在GPT-SoVITS專案根目錄下，在此填寫帶副檔名wav的名稱\n填寫範例格式如下\n\n123.wav#你好啊我的朋友#zh\n\n範例解釋:123.wav 是wav格式的音訊檔案，放在GPT-SoVITS根目錄下，時長在3-10秒內，中間文字是該音訊對應文本，zh代表該文本語言代碼",
+  "gptsovits_api_placeholder": "填寫API位址,非webui位址，啟動api.py或api_v2.py，預設http://127.0.0.1:9880",
+  "Enter secret key": "填寫密鑰",
+  "zijie_recogn_tips": "字節火山有太多名稱類似的語音識別產品，只有【語音識別大模型】下【大模型錄音檔案極速版識別API】才可在此使用\n其他字節大模型語音識別產品，或無法直接上傳本地檔案，或有其他限制，目前極速版最適合。\n這和【字節火山字幕生成】也非同個產品，本API支援語言更多效果更好，並且支援說話人識別\n使用前請務必 ",
+  "separate_tips": "如果檔案過大，或頻繁分離出錯，建議選擇獨立分離工具，比如uvr5\ngithub.com/Anjok07/ultimatevocalremovergui/releases",
+  "Please enter the Azure speech key": "填寫Azure speech key",
+  "No custom voices found": "沒有自己的聲音"
 }

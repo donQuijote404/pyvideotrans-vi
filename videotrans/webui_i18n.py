@@ -21,6 +21,9 @@ def normalize_locale(value):
         "zh-CN": "zh_CN",
         "en": "en_US",
         "en-US": "en_US",
+        "vi": "vi_VN",
+        "vi-VN": "vi_VN",
+        "vi_vn": "vi_VN",
     }.get(value, value)
 
 
@@ -41,13 +44,13 @@ def _load_catalog(locale):
             pass
     if path_sp.is_file():
         try:
-            sp_langobj = json.loads(path.read_text(encoding="utf-8"))
+            sp_langobj = json.loads(path_sp.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             pass
     return sp_langobj|webui_langobj
 
 
-WEBUI_LOCALE = normalize_locale(os.environ.get("PYVIDEOTRANS_LANG", "zh_CN"))
+WEBUI_LOCALE = normalize_locale(os.environ.get("PYVIDEOTRANS_LANG", "vi_VN"))
 _CATALOG = _load_catalog(WEBUI_LOCALE)
 
 

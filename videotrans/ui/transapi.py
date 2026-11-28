@@ -102,7 +102,7 @@ Usage: github.com/jianchang512/translate-api
         form.setWindowTitle(
             tr("Customizing the Translate API"))
         self.label_3.setText(tr("Secret"))
-        self.miyue.setPlaceholderText("填写密钥")
+        self.miyue.setPlaceholderText(tr("Enter secret key"))
 
         self.tips.setPlainText(tips)
 

@@ -24,20 +24,44 @@ def _get_langjson_list():
     return _SUPPORT_LANG
 
 
+def _read_langfile(_langfile):
+    if not _langfile or not Path(_langfile).exists():
+        return {}
+    try:
+        return json.loads(Path(_langfile).read_text(encoding='utf-8')) or {}
+    except Exception as e:
+        Path(f'{ROOT_DIR}/start_error.txt').write_text(f"{e}")
+        return {}
+
+
+def _resolve_lang(lang:str=None):
+    """Map 'vi', 'vi-VN', 'vi_vn' ... to an existing locale file name such as 'vi_VN'."""
+    if not lang:
+        return None
+    SUPPORT_LANG = _get_langjson_list()
+    if lang in SUPPORT_LANG:
+        return lang
+    norm = lang.replace('-', '_').lower()
+    for name in SUPPORT_LANG:
+        if name.lower() == norm:
+            return name
+    prefix = norm.split('_')[0]
+    for name in SUPPORT_LANG:
+        if name.lower().split('_')[0] == prefix:
+            return name
+    return None
+
+
 @lru_cache()
 def _get_transobj(lang:str=None):
     SUPPORT_LANG = _get_langjson_list()
-    _tobj={}
     if not lang:
-        return _tobj
-    for n in [lang,lang.split('_')[0].lower()]:
-        _langfile=SUPPORT_LANG.get(lang)
-        if _langfile and Path(_langfile).exists():
-            try:
-                _tobj = json.loads(Path(_langfile).read_text(encoding='utf-8'))
-                if _tobj:return _tobj
-            except Exception as e:
-                Path(f'{ROOT_DIR}/start_error.txt').write_text(f"{e}")
+        return {}
+    # Untranslated keys fall back to English instead of showing the raw key
+    _tobj = dict(_read_langfile(SUPPORT_LANG.get('en_US'))) if lang != 'en_US' else {}
+    _resolved = _resolve_lang(lang)
+    if _resolved:
+        _tobj.update(_read_langfile(SUPPORT_LANG.get(_resolved)))
     return _tobj
 
 def _init_language(settings):
@@ -45,9 +69,9 @@ def _init_language(settings):
     SUPPORT_LANG = _get_langjson_list()
 
     try:
-        _lang = os.environ.get('PYVIDEOTRANS_LANG', settings.lang)
+        _lang = _resolve_lang(os.environ.get('PYVIDEOTRANS_LANG', settings.lang))
         if not _lang or not SUPPORT_LANG.get(_lang) or not Path(SUPPORT_LANG.get(_lang)).exists():
-            _lang = QLocale.system().name()
+            _lang = _resolve_lang(QLocale.system().name()) or QLocale.system().name()
     except Exception:
         _lang = "en_US"
     os_language=_lang

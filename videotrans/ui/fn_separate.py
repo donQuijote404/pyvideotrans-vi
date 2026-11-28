@@ -53,8 +53,7 @@ class Ui_fn_separate(QtWidgets.QWidget,_Bottom_btn_layout):
         self.showtips.setStyleSheet("""color:#eeeeee""")
         # 开始分离
         self.showtips.setObjectName("showtips")
-        self.showtips.setText(
-            "如果文件过大，或频繁分离出错，建议选择独立分离工具，比如uvr5\ngithub.com/Anjok07/ultimatevocalremovergui/releases")
+        self.showtips.setText(tr("separate_tips"))
         v1.addWidget(self.showtips)
 
 

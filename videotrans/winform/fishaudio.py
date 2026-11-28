@@ -34,7 +34,7 @@ def openwin():
 
                 data=response.json()
                 if not data or data.get('total')<1   or not data.get('items'):
-                    self.uito.emit(f'没有自己的声音')
+                    self.uito.emit(tr('No custom voices found'))
                     return
                 results=json.loads(Path(f'{ROOT_DIR}/videotrans/voicejson/fishaudio.json').read_text(encoding="utf-8"))
                 print(f'共 {data["total"]} 个自己的声音')

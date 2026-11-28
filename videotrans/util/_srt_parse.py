@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 import codecs
-import os, json, re
+import os, json, re, unicodedata
 from datetime import timedelta
 from functools import lru_cache
 from typing import List, Union
@@ -200,6 +200,9 @@ def read_srt_text(file) -> str:
 
 def get_subtitle_from_srt(srtfile, *, is_file=True) -> List[SrtItem]:
     content = read_srt_text(srtfile).strip() if is_file else srtfile.strip()
+    # Decomposed (NFD) text, e.g. from macOS or some LLM output, breaks line-length
+    # counting and wrapping of Vietnamese; always work with composed characters.
+    content = unicodedata.normalize('NFC', content)
 
     if len(content) < 1:
         raise RuntimeError(
@@ -247,7 +250,7 @@ def get_srt_from_list(srt_list: List[SrtItem]) -> str:
             endraw = it['endraw']
 
         txt += f"{line}\n{startraw} --> {endraw}\n{it['text']}\n\n"
-    return txt
+    return unicodedata.normalize('NFC', txt)
 
 
 
