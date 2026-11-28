@@ -159,6 +159,20 @@ class GlobalProcessManager:
         return AsyncResultFutureWrapper(async_result, _executor)
 
     @classmethod
+    def terminate(cls):
+        """Kill worker processes immediately (used on app quit/restart).
+        shutdown() would wait for a running model job to finish."""
+        for name in ('_executor_cpu', '_executor_gpu'):
+            pool = getattr(cls, name)
+            if pool:
+                try:
+                    pool.terminate()
+                    pool.join()
+                except Exception:
+                    pass
+                setattr(cls, name, None)
+
+    @classmethod
     def shutdown(cls):
         if cls._executor_cpu:
             cls._executor_cpu.close()

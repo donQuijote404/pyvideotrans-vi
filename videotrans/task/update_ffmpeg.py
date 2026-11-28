@@ -29,7 +29,17 @@ api_url = "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest"
 response = requests.get(api_url)
 latest_release = response.json()
 latest_version = latest_release["tag_name"]
-download_url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n7.0-latest-win64-gpl-7.0.zip"
+# BtbN only keeps the last few release branches; n7.0 is gone. Prefer 8.1, else the newest win64-gpl build.
+import re
+_assets = [a for a in latest_release.get("assets", [])
+           if re.match(r"^ffmpeg-n\d+\.\d+-latest-win64-gpl-\d+\.\d+\.zip$", a["name"])]
+_preferred = [a for a in _assets if a["name"].startswith("ffmpeg-n8.1-")]
+if not _assets:
+    raise SystemExit("No win64-gpl ffmpeg build found on BtbN/FFmpeg-Builds")
+_asset = _preferred[0] if _preferred else sorted(
+    _assets, key=lambda a: tuple(int(x) for x in re.match(r"^ffmpeg-n(\d+)\.(\d+)", a["name"]).groups()))[-1]
+download_url = _asset["browser_download_url"]
+_folder = _asset["name"][:-len(".zip")]
 
 # Destination path for the download
 zip_path = os.path.join(dest_dir, "ffmpeg.zip")
@@ -48,12 +58,8 @@ with zipfile.ZipFile(zip_path, "r") as zip_ref:
     zip_ref.extractall(temp_dir)
 
 # Paths to the binaries within the extracted zip file
-ffmpeg_exe = os.path.join(
-    temp_dir, "ffmpeg-n7.0-latest-win64-gpl-7.0", "bin", "ffmpeg.exe"
-)
-ffprobe_exe = os.path.join(
-    temp_dir, "ffmpeg-n7.0-latest-win64-gpl-7.0", "bin", "ffprobe.exe"
-)
+ffmpeg_exe = os.path.join(temp_dir, _folder, "bin", "ffmpeg.exe")
+ffprobe_exe = os.path.join(temp_dir, _folder, "bin", "ffprobe.exe")
 
 # Checks if the files already exist and removes them if necessary
 if os.path.exists(os.path.join(dest_dir, "ffmpeg.exe")):

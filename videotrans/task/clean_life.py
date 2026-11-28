@@ -23,7 +23,7 @@ def kill_processes(process_name_list=None):
             except Exception as e:
                 logger.exception(f"Error using taskkill: {e}", exc_info=True)
 
-            return
+            continue
 
         try:
             result = subprocess.run(
@@ -50,6 +50,11 @@ def safe_quit():
             pass
     try:
         kill_processes(['ffmpeg','audiocpp_cli','audiocpp_server'])
+    except Exception:
+        pass
+    try:
+        from videotrans.process.signelobj import GlobalProcessManager
+        GlobalProcessManager.terminate()
     except Exception:
         pass
 

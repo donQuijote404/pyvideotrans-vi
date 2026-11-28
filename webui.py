@@ -1591,7 +1591,7 @@ if __name__ == "__main__":
         import gradio as gr
 
         parser = argparse.ArgumentParser(description="pyVideoTrans WebUI")
-        parser.add_argument("--host", type=str, default="0.0.0.0", help="Host address")
+        parser.add_argument("--host", type=str, default="127.0.0.1", help="Host address (use 0.0.0.0 to allow LAN access)")
         parser.add_argument("--port", type=int, default=7860, help="Port number")
         parser.add_argument(
             "--share", action="store_true", help="Create a public Gradio link"
@@ -1608,11 +1608,11 @@ if __name__ == "__main__":
             theme=gr.themes.Soft(),
             css="""
         *, *::before, *::after {
-            font-family: "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "WenQuanYi Micro Hei", "Noto Sans CJK SC", "Source Han Sans SC", "SimHei", sans-serif !important;
+            font-family: "Segoe UI", "Roboto", "Noto Sans", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "WenQuanYi Micro Hei", "Noto Sans CJK SC", "Source Han Sans SC", "SimHei", sans-serif !important;
         }
         h1{text-align:center}
         input, textarea, select, button, label, .gr-textbox, .gr-dropdown, .gr-checkbox {
-            font-family: "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "WenQuanYi Micro Hei", "Noto Sans CJK SC", "Source Han Sans SC", "SimHei", sans-serif !important;
+            font-family: "Segoe UI", "Roboto", "Noto Sans", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "WenQuanYi Micro Hei", "Noto Sans CJK SC", "Source Han Sans SC", "SimHei", sans-serif !important;
         }
     """,
         )

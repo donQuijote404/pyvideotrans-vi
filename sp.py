@@ -32,6 +32,10 @@ from pathlib import Path
 from PySide6.QtCore import QSize, QSettings
 import traceback
 from videotrans import VERSION
+
+# Resolve bundled resources from the app folder, not the current working directory
+# (a shortcut with another "Start in" folder would otherwise break the splash/icon/qss).
+_APP_ROOT = Path(sys.executable).parent.as_posix() if getattr(sys, 'frozen', False) else Path(__file__).parent.as_posix()
 import urllib3
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
@@ -73,7 +77,7 @@ class StartWindow(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)  # 窗口背景透明
 
         self.background_label = QLabel(self)
-        self.pixmap = QPixmap("./videotrans/styles/logo.png")
+        self.pixmap = QPixmap(f"{_APP_ROOT}/videotrans/styles/logo.png")
         self.background_label.setPixmap(self.pixmap)
         self.background_label.setScaledContents(True)
         self.background_label.setGeometry(self.rect())
@@ -119,7 +123,7 @@ class StartWindow(QWidget):
 def initialize_full_app(start_window, app_instance):
     if sys.stdout is None or sys.stderr is None:
         try:
-            log_dir = os.path.join(os.getcwd(), "logs")
+            log_dir = os.path.join(_APP_ROOT, "logs")
             os.makedirs(log_dir, exist_ok=True)
             log_file_path = os.path.join(log_dir, f"{time.strftime('%Y%m%d')}.log")
             log_file = open(log_file_path, 'a', encoding='utf-8', buffering=1)
@@ -133,14 +137,14 @@ def initialize_full_app(start_window, app_instance):
 
     # 命令行参数
     parser = argparse.ArgumentParser()
-    parser.add_argument('--lang', type=str, help='Set the application language (e.g., en, zh)')
+    parser.add_argument('--lang', type=str, help='Set the application language (e.g., vi_VN, en_US, zh_CN)')
     cli_args, unknown = parser.parse_known_args()
     if cli_args.lang:
-        os.environ['PYVIDEOTRANS_LANG'] = cli_args.lang.lower()
+        os.environ['PYVIDEOTRANS_LANG'] = cli_args.lang
     start_window.update_lable('Loading resources...')
     # 导入qss image 资源
     import videotrans.ui.dark.darkstyle_rc
-    with open('./videotrans/styles/style.qss', 'r', encoding='utf-8') as f:
+    with open(f'{_APP_ROOT}/videotrans/styles/style.qss', 'r', encoding='utf-8') as f:
         app_instance.setStyleSheet(f.read())
     start_window.update_lable('Loading main window...')
 
@@ -239,13 +243,13 @@ if __name__ == "__main__":
         msg_box = QMessageBox()
         msg_box.setIcon(QMessageBox.Critical)
         msg_box.setWindowTitle('Error')
-        msg_box.setText('请解压后再双击 sp.exe，不可直接压缩包内使用')
+        msg_box.setText('Vui lòng giải nén toàn bộ trước rồi mới chạy sp.exe, không chạy trực tiếp trong tệp nén.\n\nPlease extract the archive first, then run sp.exe. Do not run it from inside the archive.\n\n请解压后再双击 sp.exe，不可直接压缩包内使用')
         msg_box.setWindowFlags(msg_box.windowFlags() | Qt.WindowStaysOnTopHint)
         msg_box.exec()
         app.quit()
     else:
         splash = StartWindow()
-        splash.setWindowIcon(QIcon("./videotrans/styles/icon.ico"))
+        splash.setWindowIcon(QIcon(f"{_APP_ROOT}/videotrans/styles/icon.ico"))
         splash.center()
         splash.show()
 

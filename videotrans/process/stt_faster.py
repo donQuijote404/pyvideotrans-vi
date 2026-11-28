@@ -2,7 +2,7 @@
 # 返回元组
 # 失败：第一个值为False，则为失败，第二个值存储失败原因
 # 成功，第一个值存在需要的返回值，不需要时返回True，第二个值为None
-import json, traceback
+import json, os, traceback
 from pathlib import Path
 from videotrans.configure._paths import TEMP_ROOT,ROOT_DIR
 from videotrans.configure.config import logger
@@ -46,10 +46,13 @@ def faster_whisper(
         logger.debug(f'[faster_whisper] 加载模型{model_name}: running on {device},{_compute_type=}')
         try:
 
+            # OMP_NUM_THREADS=1 is set for worker processes; without an explicit
+            # cpu_threads CTranslate2 would then decode on a single CPU thread.
             return WhisperModel(
                 local_dir,
                 device=device,
-                compute_type=_compute_type
+                compute_type=_compute_type,
+                cpu_threads=(os.cpu_count() or 4) if str(device).startswith('cpu') else 0
             )            
         except Exception as e:
             if 'Unable to open file' in str(e) or _compute_type == 'float32':
