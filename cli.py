@@ -649,6 +649,13 @@ def setup_logging(log_level: str, verbose: bool = False, quiet: bool = False) ->
 # ---------------------------------------------------------------------------
 def main() -> int:
     """Main CLI entry point. Returns exit code (0=success, 1=error)."""
+    # Redirected/piped output on Windows uses the ANSI code page (cp1252/cp1258), which
+    # cannot encode all Vietnamese/Chinese text; always write UTF-8 instead of crashing.
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     # Parse language from system before anything else
     from videotrans.configure import config
     config.init_run()
