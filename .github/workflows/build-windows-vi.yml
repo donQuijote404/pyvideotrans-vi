@@ -1,4 +1,5 @@
 name: Build Windows (Vietnamese)
+# Runs on GitHub-hosted windows-latest runners (about 1-1.5 h per variant).
 
 # Builds the Windows GUI/CLI bundle in two variants:
 #   gpu - PyTorch CUDA 12.8 (NVIDIA cards)
