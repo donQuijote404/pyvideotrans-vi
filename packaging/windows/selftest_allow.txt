@@ -1,3 +1,8 @@
 # Modules allowed to fail "cli.exe --selftest" in the Windows build (one per line).
 # Add a module here only after checking that its failure is expected (e.g. needs an optional
 # dependency or a GPU) and does not affect the channels the Vietnamese build supports.
+
+# BigVGAN's optional fused CUDA kernel is JIT-compiled at import (needs a C++/CUDA toolchain);
+# BigVGAN falls back to the PyTorch implementation when use_cuda_kernel is off (the default).
+videotrans.external.bigvgan.alias_free_activation.cuda.activation1d
+videotrans.external.bigvgan.alias_free_activation.cuda.load

@@ -297,7 +297,10 @@ def run_selftest() -> int:
         try:
             importlib.import_module(name)
         except BaseException as e:  # noqa: BLE001 - report everything, incl. SystemExit from bad imports
-            failures.append((name, f"{type(e).__name__}: {e}"))
+            import traceback
+            where = " <- ".join(f"{Path(fs.filename).name}:{fs.lineno}"
+                                for fs in reversed(traceback.extract_tb(e.__traceback__)[-4:]))
+            failures.append((name, f"{type(e).__name__}: {e} [{where}]"))
 
     try:
         import torch

@@ -16,7 +16,7 @@ sys.setrecursionlimit(sys.getrecursionlimit() * 5)
 from importlib import metadata
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules, copy_metadata
 
 ROOT = Path(SPECPATH).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -34,7 +34,9 @@ DATA_EXCLUDES = ["**/*.dll", "**/*.pyd", "**/*.so", "**/*.lib", "**/*.pdb", "**/
 
 # Packages whose code inspects its own source at runtime (torch.jit.script, inspect.getsource):
 # keep the .py files next to the byte-code.
-PY_SOURCE_PACKAGES = ["videotrans", "funasr", "f5_tts", "chatterbox", "omnivoice", "pyannote",
+# transformers4576 (a renamed transformers 4.57 fork) builds its lazy import table by scanning
+# the .py files on disk, like transformers itself; inflect uses typeguard, which reads source.
+PY_SOURCE_PACKAGES = ["videotrans", "transformers4576", "inflect", "typeguard", "funasr", "f5_tts", "chatterbox", "omnivoice", "pyannote",
                       "speechbrain", "vocos", "x_transformers", "torchaudio", "librosa",
                       "s3tokenizer", "lightning", "lightning_fabric", "pytorch_lightning"]
 
@@ -75,14 +77,48 @@ for dist in metadata.distributions():
 # videotrans' own data also inside _internal for code that resolves paths from __file__.
 datas += collect_data_files("videotrans", excludes=DATA_EXCLUDES)
 
+# DLLs loaded with ctypes from the package folder, not linked as Python extensions.
+binaries = []
+for pkg in ["azure.cognitiveservices.speech"]:
+    try:
+        binaries += collect_dynamic_libs(pkg)
+    except Exception as e:
+        print(f"[spec] skip dynamic libs of {pkg}: {e}")
+
+# wandb (imported by f5_tts' trainer) puts its vendored packages (wandb_gql, wandb_graphql, ...)
+# on sys.path at runtime; make PyInstaller see them as normal top-level packages.
+extra_paths = []
+extra_hidden = []
+try:
+    import importlib.util as _ilu
+    _wandb = _ilu.find_spec("wandb")
+    if _wandb and _wandb.submodule_search_locations:
+        _vendor = Path(list(_wandb.submodule_search_locations)[0]) / "vendor"
+        for _d in sorted(_vendor.iterdir()) if _vendor.is_dir() else []:
+            if not _d.is_dir():
+                continue
+            for _p in _d.iterdir():
+                if _p.is_dir() and (_p / "__init__.py").is_file() and _p.name.isidentifier():
+                    extra_paths.append(str(_d))
+                    for _f in _p.rglob("*.py"):
+                        _rel = _f.relative_to(_d).with_suffix("")
+                        _parts = list(_rel.parts)
+                        if _parts[-1] == "__init__":
+                            _parts = _parts[:-1]
+                        if all(x.isidentifier() for x in _parts):
+                            extra_hidden.append(".".join(_parts))
+except Exception as e:
+    print(f"[spec] wandb vendor scan failed: {e}")
+print(f"[spec] wandb vendor modules: {len(extra_hidden)}")
+
 # Channels are imported lazily by name (videotrans.get_class), so PyInstaller cannot see them.
 hiddenimports = collect_submodules("videotrans", filter=lambda n: ".tests" not in n)
-hiddenimports += ["tiktoken_ext", "tiktoken_ext.openai_public"]
+hiddenimports += ["tiktoken_ext", "tiktoken_ext.openai_public"] + extra_hidden
 
 a = Analysis(
     [str(ROOT / "sp.py"), str(ROOT / "cli.py")],
-    pathex=[str(ROOT)],
-    binaries=[],
+    pathex=[str(ROOT)] + sorted(set(extra_paths)),
+    binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
