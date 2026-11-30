@@ -9,6 +9,10 @@
 #   uv run --no-sync pyinstaller packaging/windows/sp.spec --noconfirm --clean
 # then run packaging/windows/assemble.ps1 to add the data folders and ffmpeg.
 import sys
+
+# The dependency graph (torch, transformers, sklearn, ...) is deep enough to hit the default limit
+sys.setrecursionlimit(sys.getrecursionlimit() * 5)
+
 from importlib import metadata
 from pathlib import Path
 
