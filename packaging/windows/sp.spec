@@ -98,7 +98,9 @@ try:
             if not _d.is_dir():
                 continue
             for _p in _d.iterdir():
-                if _p.is_dir() and (_p / "__init__.py").is_file() and _p.name.isidentifier():
+                # only the renamed wandb_* packages: other vendor dirs (e.g. pygments) hold
+                # loose modules such as token.py that would shadow the standard library
+                if _p.is_dir() and (_p / "__init__.py").is_file() and _p.name.startswith("wandb_"):
                     extra_paths.append(str(_d))
                     for _f in _p.rglob("*.py"):
                         _rel = _f.relative_to(_d).with_suffix("")
