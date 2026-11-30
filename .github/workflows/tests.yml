@@ -1,0 +1,37 @@
+name: Tests
+
+# Runs the test suite on any ref (e.g. an upstream commit) to compare results.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Git ref or commit to test
+        required: true
+        default: vi-windows
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      UV_LINK_MODE: copy
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg libsndfile1 libegl1 libgl1 libxkbcommon0
+      - run: uv sync --frozen
+      - name: pytest
+        run: uv run --no-sync pytest -q -p no:cacheprovider --continue-on-collection-errors -rfE tests | tee pytest.txt || true
+      - name: Summary
+        run: grep -E "^(FAILED|ERROR) " pytest.txt | sed -E 's/ - .*//' | sort > failed.txt; wc -l failed.txt; tail -1 pytest.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pytest-${{ github.run_number }}
+          path: |
+            pytest.txt
+            failed.txt
+          retention-days: 3
