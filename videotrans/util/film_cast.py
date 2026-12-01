@@ -84,7 +84,9 @@ def speaker_segments(speakers: Sequence[str], subs: Sequence[dict]) -> Dict[str,
 
 def _read_mono(f, start_ms: int, end_ms: int) -> np.ndarray:
     sr = f.samplerate
-    f.seek(max(0, min(int(start_ms * sr / 1000), f.frames)))
+    # len(f), not f.frames: the old pysoundfile 0.9 that also ships in the
+    # environment overwrites soundfile.py and has no .frames
+    f.seek(max(0, min(int(start_ms * sr / 1000), len(f))))
     data = f.read(max(0, int((end_ms - start_ms) * sr / 1000)), dtype='float32', always_2d=True)
     return data.mean(axis=1) if len(data) else np.zeros(0, dtype=np.float32)
 
