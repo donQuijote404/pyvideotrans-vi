@@ -96,7 +96,7 @@ def analyse_speakers(wav: str, speakers: Sequence[str], subs: Sequence[dict],
     segs = speaker_segments(speakers, subs)
     lines = Counter(str(s) for s in speakers if s is not None)
     out: Dict[str, dict] = {}
-    with sf.SoundFile(wav) as f:
+    with sf.SoundFile(str(wav)) as f:
         sr = f.samplerate
         # Pitch does not need more than 16 kHz; average blocks of samples.
         q = max(1, sr // 16000)

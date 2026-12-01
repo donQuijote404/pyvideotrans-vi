@@ -44,7 +44,7 @@ def test_analyse_speakers_on_a_wav(tmp_path):
         speakers.append(spk)
         parts += [x, gap]
         t += 1.5
-    sf.write(tmp_path / 'v.wav', np.concatenate(parts), sr)
+    sf.write(str(tmp_path / 'v.wav'), np.concatenate(parts), sr)
     stats = fc.analyse_speakers(str(tmp_path / 'v.wav'), speakers, subs)
     assert {k: v['gender'] for k, v in stats.items()} == {'spk0': 'male', 'spk1': 'female', 'spk2': 'female'}
     assert stats['spk0']['lines'] == 2 and stats['spk2']['lines'] == 1
