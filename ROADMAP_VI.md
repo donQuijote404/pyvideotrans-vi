@@ -17,8 +17,8 @@ Ký hiệu: ✅ xong và đã có trong bản build · 🟡 đã làm, chưa com
 | TTS tiếng Việt | Đọc số, ngày, giờ, tiền, %, đơn vị, viết tắt kiểu Việt (`videotrans/util/vi_tn.py`) | ✅ |
 | Phụ đề | Chuẩn hóa Unicode NFC | ✅ |
 | Build Windows | Spec PyInstaller, GitHub Actions, bản GPU và CPU, `cli.exe --selftest`, ffmpeg 8.1, rubberband, hướng dẫn tiếng Việt | ✅ |
-| Che sub gốc | Tự dò sub có sẵn trong video, chỉ làm mờ hoặc phủ đen lúc sub hiện, đặt sub mới đè lên đúng chỗ (`videotrans/util/hardsub_cover.py`) | 🟡 |
-| Mục 7: lưu cấu hình an toàn | Ghi `params.json`, `cfg.json`, `ass.json` qua file tạm rồi thay thế một lần, có khóa giữa các luồng, bỏ qua lần ghi không đổi nội dung, giữ bản `.bak` để nạp lại khi file hỏng (`videotrans/configure/_atomic_json.py`) | 🟡 |
+| Che sub gốc | Tự dò sub có sẵn trong video, chỉ làm mờ hoặc phủ đen lúc sub hiện, đặt sub mới đè lên đúng chỗ (`videotrans/util/hardsub_cover.py`) | ✅ (build-9) |
+| Mục 7: lưu cấu hình an toàn | Ghi `params.json`, `cfg.json`, `ass.json` qua file tạm rồi thay thế một lần, có khóa giữa các luồng, bỏ qua lần ghi không đổi nội dung, giữ bản `.bak` để nạp lại khi file hỏng (`videotrans/configure/_atomic_json.py`) | ✅ (build-9) |
 
 ## 2. Sửa lỗi và cải thiện cho Windows (chưa làm)
 
@@ -48,10 +48,10 @@ Thứ tự gợi ý: 8 → 5 → 6, gộp vào cùng một lần build để ti�
 
 | Mã | Tính năng | Mô tả | Ước lượng |
 |---|---|---|---|
-| F1 🟡 | Chế độ "Lồng tiếng phim" một nút | Bật sẵn tách nhạc nền, phân biệt người nói, căn thời gian, giữ nhạc và hiệu ứng. Xuất MKV nhiều track âm thanh (tiếng Việt mặc định + tiếng gốc) và phụ đề tùy chọn. | 2–3 ngày |
-| F2 🟡 | Tự nhận nam/nữ và tự gán giọng | Đoán giới tính từng người nói theo cao độ giọng, tự gán giọng Việt nam/nữ khác nhau. Edge-TTS chỉ có 2 giọng Việt nên khi nhiều nhân vật thì đổi cao độ/tốc độ cho từng người, hoặc dùng TTS nhân bản giọng. | 2–3 ngày |
+| F1 ✅ (build-9) | Chế độ "Lồng tiếng phim" một nút | Bật sẵn tách nhạc nền, phân biệt người nói, căn thời gian, giữ nhạc và hiệu ứng. Xuất MKV nhiều track âm thanh (tiếng Việt mặc định + tiếng gốc) và phụ đề tùy chọn. | 2–3 ngày |
+| F2 ✅ (build-9) | Tự nhận nam/nữ và tự gán giọng | Đoán giới tính từng người nói theo cao độ giọng, tự gán giọng Việt nam/nữ khác nhau. Edge-TTS chỉ có 2 giọng Việt nên khi nhiều nhân vật thì đổi cao độ/tốc độ cho từng người, hoặc dùng TTS nhân bản giọng. | 2–3 ngày |
 | F3 | Bảng nhân vật | Đặt tên nhân vật cho từng người nói, chọn giọng cho từng nhân vật. Lưu thành file để dùng lại cho các tập sau của cùng bộ phim. Có cả ở chế độ làm hàng loạt. | 2–3 ngày |
-| F4 🟡 | Dịch thoại giữ xưng hô nhất quán | Gửi cho LLM nhãn người nói và danh sách nhân vật (giới tính, quan hệ) để anh/em/chị/cậu/tôi/ta nhất quán suốt phim; giữ nguyên tên riêng theo bảng thuật ngữ. | 2–3 ngày |
+| F4 ✅ (build-9) | Dịch thoại giữ xưng hô nhất quán | Gửi cho LLM nhãn người nói và danh sách nhân vật (giới tính, quan hệ) để anh/em/chị/cậu/tôi/ta nhất quán suốt phim; giữ nguyên tên riêng theo bảng thuật ngữ. | 2–3 ngày |
 | F5 | Giữ chất giọng gốc | Tự cắt đoạn giọng sạch của từng nhân vật (sau khi tách nhạc) làm mẫu cho TTS nhân bản giọng. | 3–5 ngày |
 | F6 ✖ (bỏ) | Mix âm thanh kiểu phim | Chuẩn hóa độ to (loudness), hạ nhạc nền khi có thoại (ducking), không để giọng gốc còn sót. | 1–2 ngày |
 | F7 | Phim dài 1–2 giờ | Chạy tiếp sau khi lỗi hoặc tắt máy thay vì làm lại từ đầu. Cần làm mục 5 và 6 trước. | 2 ngày (+ mục 5, 6) |
