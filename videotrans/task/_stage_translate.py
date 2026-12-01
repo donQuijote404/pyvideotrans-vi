@@ -34,7 +34,9 @@ class TranslateMixin:
             uuid=self.uuid,
             source_code=self.cfg.source_language_code,
             target_code=self.cfg.target_language_code,
-            is_cuda=self.cfg.is_cuda
+            is_cuda=self.cfg.is_cuda,
+            # Film mode: who speaks each line, so the LLM keeps pronouns consistent
+            cast_info=self._film_translation_cast(rawsrt) if hasattr(self, '_film_translation_cast') else None
         )
         if self._exit():  return
 

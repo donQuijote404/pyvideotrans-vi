@@ -6,7 +6,7 @@ from videotrans.translator import LLM_CONCERT_DICT
 
 ComboBox_List = ['cuda_com_type', 'llm_ai_type', 'vad_type', 'speaker_type', 'video_codec', 'preset', 'lang',
                  'uvr_models', 'out_video_ext', "fps_mode", "device_name", "model_for_recogn2",
-                 "remove_dubb_silence_level","noise_model"]
+                 "remove_dubb_silence_level","noise_model", "hardsub_cover_mode"]
 
 ComboBox_Data = {
     "cuda_com_type": [
@@ -47,7 +47,8 @@ ComboBox_Data = {
     "device_name": config.ACCESS_DEVICES,
     "model_for_recogn2": WHISPER_MODELS.split(','),
     "remove_dubb_silence_level": ["low", "default", "max"],
-    "noise_model":["dpdfnet2.onnx","dpdfnet4.onnx","dpdfnet8.onnx","zipenhancer"]
+    "noise_model":["dpdfnet2.onnx","dpdfnet4.onnx","dpdfnet8.onnx","zipenhancer"],
+    "hardsub_cover_mode": ["blur", "box"]
 }
 prompt_a = []
 for code in LANG_CODE.keys():
@@ -62,7 +63,8 @@ notices = {
                'noise_model',
                'batch_nums', 'show_more_settings', 'process_max',
                'process_max_gpu', 'device_name', 'bit8'],
-    'video': ['crf', 'preset', 'video_codec', 'out_video_ext', 'fps_mode', 'force_lib', 'hw_decode', 'ffmpeg_cmd'],
+    'video': ['crf', 'preset', 'video_codec', 'out_video_ext', 'fps_mode', 'force_lib', 'hw_decode', 'ffmpeg_cmd',
+              'hardsub_cover_mode', 'hardsub_cover_fps'],
     'whisper': [
         'llm_chunk_size', 'llm_ai_type','llm_resegment',
         'vad_type', 'threshold', 'no_speech_threshold', 'max_speech_duration_s', 'min_speech_duration_ms',

@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QGraphicsRectItem, QGraphicsPathItem, QScrollArea, QLineEdit
 )
 
+from videotrans.configure._atomic_json import atomic_write_text
 from videotrans.configure._languages_dict import LISTEN_TEXT
 from videotrans.configure.config import ROOT_DIR, tr, defaulelang, settings
 from videotrans.configure.constants import DEFAULT_STYLE
@@ -556,8 +557,7 @@ class SET_ASS(QDialog):
 
     def save_settings(self):
         style = self.get_current_style()
-        with open(JSON_FILE, 'w',encoding='utf-8') as f:
-            json.dump(style, f, indent=4)
+        atomic_write_text(JSON_FILE, json.dumps(style, indent=4))
         settings['cjk_len']=self.cjk_len.text()
         settings['other_len']=self.other_len.text()
         settings.save()
@@ -611,8 +611,7 @@ class SET_ASS(QDialog):
             self.blockSignals(False)
         
         self.update_preview()
-        with open(JSON_FILE, 'w',encoding='utf-8') as f:
-            json.dump(style, f, indent=4)
+        atomic_write_text(JSON_FILE, json.dumps(style, indent=4))
 
     def get_current_style(self):
         style = {

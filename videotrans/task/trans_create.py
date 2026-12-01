@@ -20,11 +20,13 @@ from videotrans.task._stage_align import AlignMixin
 from videotrans.task._stage_audio import AudioMixin
 from videotrans.task._stage_subtitle import SubtitleMixin
 from videotrans.task._stage_assemble import AssembleMixin
+from videotrans.task._stage_film import FilmMixin
 
 # 视频翻译完整流程
 @dataclass
 class TransCreate(
     AssembleMixin,
+    FilmMixin,
     SubtitleMixin,
     AudioMixin,
     AlignMixin,
@@ -64,6 +66,7 @@ class TransCreate(
 
     def __post_init__(self):
         super().__post_init__()
+        self._apply_film_mode()
         if not self.cfg.cache_folder:
             self.cfg.cache_folder = f"{config.TEMP_DIR}/{self.uuid}"
         if self.cfg.clear_cache:
@@ -257,6 +260,10 @@ class TransCreate(
                 _msg.append(f'{tr("speaker_type_title")}: {settings.get("speaker_type")}')
 
             _msg.append(f'{_subtitles[self.cfg.subtitle_type]}')
+            if self.cfg.film_mode:
+                _msg.append(f'{isTrue[True]} {tr("Film dubbing")}')
+            if self.cfg.cover_hardsub:
+                _msg.append(f'{isTrue[True]} {tr("Cover original subtitles")}: {settings.get("hardsub_cover_mode", "blur")}')
             if self.cfg.subtitle_type in [1,3]:
                 _msg.append(f'{tr("cjk_len_title")}:{settings.get("cjk_len")}, {tr("other_len_title")}:{settings.get("other_len")}')
 

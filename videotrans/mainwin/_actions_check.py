@@ -174,6 +174,8 @@ class WinActionCheckMixin:
         self.cfg['remove_noise'] = self.main.remove_noise.isChecked()
 
         self.cfg['subtitle_type'] = self.main.subtitle_type.currentIndex()
+        self.cfg['cover_hardsub'] = self.main.cover_hardsub.isChecked()
+        self.cfg['film_mode'] = self.main.film_mode.isChecked()
 
         self.cfg['voice_rate'] = self.main.voice_rate.value()
         try:

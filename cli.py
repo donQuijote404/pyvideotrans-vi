@@ -136,6 +136,8 @@ TEXT_DB: Dict[str, Dict[str, str]] = {
     "help_is_separate":    {"zh": "分离人声背景声", "en": "Separate vocals and background"},
     "help_recogn2pass":    {"zh": "二次语音识别", "en": "Enable 2-pass recognition"},
     "help_subtitle_type":  {"zh": "字幕类型 (0=无, 1=硬, 2=软, 3=硬双, 4=软双)", "en": "Subtitle type (0=None, 1=Hard, 2=Soft, 3=Hard Dual, 4=Soft Dual)"},
+    "help_cover_hardsub":  {"zh": "检测并模糊原视频中的硬字幕，新硬字幕放在同一位置", "en": "Find subtitles burned into the source video and blur them; new hard subtitles go on the same spot"},
+    "help_film_mode":      {"zh": "电影配音：保留背景音，按说话人自动分配男女声，LLM 翻译保持称呼一致，保留原声音轨", "en": "Film dubbing: keep music, a voice per speaker by gender, consistent pronouns in LLM translation, original audio as a 2nd track"},
     "help_clear_cache":    {"zh": "完成后清理缓存 (默认)", "en": "Clear cache after finish (default)"},
     "help_no_clear_cache": {"zh": "不清理缓存", "en": "Do not clear cache"},
 
@@ -220,6 +222,8 @@ _TEXT_DB_VI: Dict[str, str] = {
     "help_is_separate": "Tách giọng nói và âm thanh nền",
     "help_recogn2pass": "Nhận dạng giọng nói lần hai",
     "help_subtitle_type": "Loại phụ đề (0=không, 1=cứng, 2=mềm, 3=cứng song ngữ, 4=mềm song ngữ)",
+    "help_cover_hardsub": "Dò và làm mờ phụ đề có sẵn trong video gốc; phụ đề cứng mới được đặt đè lên đúng chỗ đó",
+    "help_film_mode": "Lồng tiếng phim: giữ nhạc nền, tự gán giọng nam/nữ cho từng nhân vật, dịch LLM giữ xưng hô nhất quán, giữ tiếng gốc làm track thứ hai",
     "help_clear_cache": "Xóa bộ nhớ đệm sau khi xong (mặc định)",
     "help_no_clear_cache": "Không xóa bộ nhớ đệm",
     "err_missing_task": "Thiếu tham số --task, chọn một trong: stt, tts, sts, vtv\nDùng --help để xem hướng dẫn",
@@ -270,6 +274,28 @@ _SELFTEST_LIBS = [
 ]
 
 
+def _selftest_text_detector() -> list:
+    """Run the bundled text detection model ("Cover original subtitles") on a drawn image."""
+    name = "hardsub text detector"
+    try:
+        from videotrans.configure._paths import ROOT_DIR
+        from videotrans.util import hardsub_cover as hc
+        model = Path(ROOT_DIR) / "models" / "ocr" / hc.MODEL_FILE
+        if not model.is_file():
+            print(f"text detector: model not bundled ({model}), skipped")
+            return []
+        import numpy as np
+        from PIL import Image, ImageDraw, ImageFont
+        img = Image.new("RGB", (640, 200), (40, 60, 90))
+        ImageDraw.Draw(img).text((60, 70), "SELFTEST 12345", fill=(255, 255, 255),
+                                 font=ImageFont.load_default(size=48))
+        boxes = hc.TextDetector(model).detect(np.asarray(img))
+        print(f"text detector: {len(boxes)} box(es) found on the test image")
+        return [] if boxes else [(name, "no text found on the test image")]
+    except BaseException as e:  # noqa: BLE001
+        return [(name, f"{type(e).__name__}: {e}")]
+
+
 def run_selftest() -> int:
     """Import all videotrans modules and key libraries; print failures.
 
@@ -301,6 +327,8 @@ def run_selftest() -> int:
             where = " <- ".join(f"{Path(fs.filename).name}:{fs.lineno}"
                                 for fs in reversed(traceback.extract_tb(e.__traceback__)[-4:]))
             failures.append((name, f"{type(e).__name__}: {e} [{where}]"))
+
+    failures.extend(_selftest_text_detector())
 
     try:
         import torch
@@ -504,6 +532,8 @@ def build_parser() -> argparse.ArgumentParser:
     vtv_group.add_argument('--is_separate', action='store_true', help=tr("help_is_separate"))
     vtv_group.add_argument('--recogn2pass', action='store_true', help=tr("help_recogn2pass"))
     vtv_group.add_argument('--subtitle_type', type=int, default=1, help=tr("help_subtitle_type"))
+    vtv_group.add_argument('--cover_hardsub', action='store_true', help=tr("help_cover_hardsub"))
+    vtv_group.add_argument('--film_mode', action='store_true', help=tr("help_film_mode"))
     vtv_group.add_argument('--clear_cache', action='store_true', default=True, help=tr("help_clear_cache"))
     vtv_group.add_argument('--no-clear-cache', dest='clear_cache', action='store_false', help=tr("help_no_clear_cache"))
 
@@ -618,6 +648,8 @@ def build_vtv_params(args: argparse.Namespace) -> dict:
         "is_separate": args.is_separate,
         "recogn2pass": args.recogn2pass,
         "subtitle_type": args.subtitle_type,
+        "cover_hardsub": args.cover_hardsub,
+        "film_mode": args.film_mode,
         "clear_cache": args.clear_cache,
     }
 

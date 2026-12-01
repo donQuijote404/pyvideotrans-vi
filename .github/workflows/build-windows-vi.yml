@@ -65,7 +65,7 @@ jobs:
         run: uv run --no-sync python -c "import torch; print(torch.__version__, 'cuda', torch.version.cuda)"
 
       - name: Vietnamese text normalizer tests
-        run: uv run --no-sync pytest -q -p no:cacheprovider tests/test_vi_tn.py
+        run: uv run --no-sync pytest -q -p no:cacheprovider tests/test_vi_tn.py tests/test_hardsub_cover.py tests/test_hardsub_cover_app.py tests/test_atomic_json.py tests/test_film_cast.py tests/test_film_mode_app.py
 
       - name: Full test suite (informational)
         continue-on-error: true
@@ -109,7 +109,7 @@ jobs:
         if: always()
         run: |
           foreach ($f in 'params.json','cfg.json','codec.json','ass.json','languages.json','webui_state.json','devices.json','glossary.txt') {
-            Remove-Item "$env:APP_DIR/videotrans/$f" -ErrorAction SilentlyContinue }
+            Remove-Item "$env:APP_DIR/videotrans/$f", "$env:APP_DIR/videotrans/$f.bak" -ErrorAction SilentlyContinue }
           foreach ($d in 'logs','tmp','models','output') {
             if (Test-Path "$env:APP_DIR/$d") { Get-ChildItem "$env:APP_DIR/$d" -Force | Remove-Item -Recurse -Force } }
           Remove-Item "$env:APP_DIR/start_error.txt" -ErrorAction SilentlyContinue

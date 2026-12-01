@@ -21,6 +21,12 @@ class WinActionBaseMiscMixin:
             self.main.remove_silent_mid.setVisible(True)
             self.main.align_sub_audio.setVisible(True)
 
+    def check_film_mode(self, state):
+        # Film dubbing needs the background kept and the speakers told apart
+        if state:
+            self.main.is_separate.setChecked(True)
+            self.main.enable_diariz.setChecked(True)
+
     def check_video_autorate(self, state):
         if state:
             self.main.remove_silent_mid.setVisible(False)

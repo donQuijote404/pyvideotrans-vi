@@ -553,5 +553,7 @@
     "max_video_pts_rate_notice": "Maximum allowed video slow-motion multiplier. Default: 10 (maximum value: 10).",
     "cjk_len_notice": "Maximum characters per line for CJK subtitles before line-wrapping. Applies to translated subtitles or standalone transcription outputs.",
     "other_len_notice": "Maximum characters per line for non-CJK subtitles before line-wrapping. Applies to translated subtitles or standalone transcription outputs.",
-    "llm_resegment_notice": "Use the LLM for sentence re-segmentation instead of simple error correction. Subtitles will be restructured and re-split based on semantic boundaries rather than just correcting typos."
+    "llm_resegment_notice": "Use the LLM for sentence re-segmentation instead of simple error correction. Subtitles will be restructured and re-split based on semantic boundaries rather than just correcting typos.",
+    "Cover original subtitles": "Masquer les sous-titres incrustés",
+    "Film dubbing": "Doublage de film"
 }

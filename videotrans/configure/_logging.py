@@ -1,9 +1,7 @@
 # -*- coding: utf-8 -*-
 import datetime
 import logging
-import random
 import sys
-import time
 
 from videotrans.configure._paths import ROOT_DIR
 from videotrans.configure._redact import RedactFilter
@@ -33,21 +31,10 @@ def _set_logs():
     return logger
 
 
-def _write_with_retry(file_path, content, max_retries=2):
-    _logger = logging.getLogger('VideoTrans')
-    for attempt in range(max_retries):
-        try:
-            with open(file_path, 'w', encoding='utf-8') as f:
-                f.write(content)
-            return True
-        except PermissionError as e:
-            if attempt == max_retries - 1:
-                _logger.exception(f'写入文件失败:{file_path}\n{e}', exc_info=True)
-                return
-            time.sleep(random.uniform(0.05, 0.2))
-        except Exception:
-            _logger.exception(f'写入文件失败:{file_path}', exc_info=True)
-            return
+def _write_with_retry(file_path, content, max_retries=10):
+    """Save a config file safely; see _atomic_json. Returns True on success."""
+    from videotrans.configure._atomic_json import atomic_write_text
+    return atomic_write_text(file_path, content, retries=max_retries) or None
 
 
 def update_logging_level(new_level_str):

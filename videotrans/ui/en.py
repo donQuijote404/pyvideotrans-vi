@@ -330,6 +330,10 @@ class Ui_MainWindow(object):
         self.voice_role.setToolTip(tr("No is not dubbing"))
 
         self.subtitle_type.setToolTip(tr("shuoming02"))
+        self.cover_hardsub.setText(tr("Cover original subtitles"))
+        self.film_mode.setText(tr("Film dubbing"))
+        self.film_mode.setToolTip(tr("film_mode_tips"))
+        self.cover_hardsub.setToolTip(tr("cover_hardsub_tips"))
 
         self.label_6.setText(tr("Dubbing speed"))
         self.voice_rate.setToolTip(tr("Overall acceleration or deceleration of voice over playback"))

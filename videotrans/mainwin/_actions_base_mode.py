@@ -49,6 +49,8 @@ class WinActionBaseModeMixin:
         self.main.model_name.show()
         self.main.subtitle_type.setCurrentIndex(1)
         self.main.subtitle_type.show()
+        self.main.cover_hardsub.show()
+        self.main.film_mode.show()
         self.main.rephrase.show()
 
         self.main.align_btn.show()
@@ -109,6 +111,8 @@ class WinActionBaseModeMixin:
         self.main.model_name.show()
         self.main.subtitle_type.setCurrentIndex(1)
         self.main.subtitle_type.hide()
+        self.main.cover_hardsub.hide()
+        self.main.film_mode.hide()
         self.main.rephrase.show()
 
         self.main.align_btn.hide()
@@ -185,6 +189,8 @@ class WinActionBaseModeMixin:
         _recogn_type=self.main.recogn_type.currentIndex()
         self.main.model_name.setDisabled(True if type or _recogn_type not in ALLOW_CHANGE_MODEL else False)
         self.main.subtitle_type.setDisabled(type)
+        self.main.cover_hardsub.setDisabled(type)
+        self.main.film_mode.setDisabled(type)
         self.main.is_cuda.setDisabled(type)
         self.main.recogn_type.setDisabled(type)
         self.main.voice_autorate.setDisabled(type)

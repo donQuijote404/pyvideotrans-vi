@@ -262,6 +262,13 @@ class BaseTTS(BaseCon):
 
         logger.debug(f'{self.volume=}, {self.rate=}, {self.pitch=}')
 
+    def _item_pitch(self, item) -> str:
+        """Pitch of one line. Film mode gives speakers who share a voice their own pitch."""
+        p = str(item.get('pitch') or self.pitch).replace('hz', 'Hz')
+        if re.match(r'^\d+(\.\d+)?Hz$', p, re.I):
+            p = f'+{p}'
+        return p if re.match(r'^[+-]\d+(\.\d+)?Hz$', p, re.I) else self.pitch
+
     # 将 百分比音量改为 小数形式
     def get_speed(self) -> float:
         speed = 1.0

@@ -35,7 +35,7 @@ def run(*, translate_type=0,
         is_test=False,
         source_code="",
         target_code="",
-        uuid=None,is_cuda=False) -> Union[List, str, None]:
+        uuid=None,is_cuda=False, cast_info=None) -> Union[List, str, None]:
     translate_type = int(translate_type)
     real_source_code, real_target_code = get_source_target_code(show_source=source_code,show_target=target_code, translate_type=translate_type)
     kwargs = {
@@ -48,6 +48,9 @@ def run(*, translate_type=0,
         "is_cuda":is_cuda,
         "translate_type": translate_type
     }
+    if cast_info:
+        # Film mode: character list for LLM channels; other channels ignore it
+        kwargs["cast_info"] = cast_info
     logger.debug(f'字幕翻译前参数:{[{k:v} for k,v in kwargs.items() if k !="text_list"]}')
 
     # 未设置代理并且检测google失败，则使用微软翻译

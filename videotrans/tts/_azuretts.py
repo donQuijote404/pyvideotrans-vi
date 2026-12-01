@@ -44,7 +44,7 @@ class AzureTTS(BaseTTS):
 
             audio_config = speechsdk.audio.AudioOutputConfig(use_default_speaker=True, filename=filename)
             speech_synthesizer = speechsdk.SpeechSynthesizer(speech_config=speech_config, audio_config=audio_config)
-            text_xml = f"<prosody rate='{self.rate}' pitch='{self.pitch}' volume='{self.volume}'>{_ssml_text(data_item['text'])}</prosody>"
+            text_xml = f"<prosody rate='{self.rate}' pitch='{self._item_pitch(data_item)}' volume='{self.volume}'>{_ssml_text(data_item['text'])}</prosody>"
             ssml = """<speak version='1.0' xml:lang='{}' xmlns='http://www.w3.org/2001/10/synthesis' xmlns:mstts='http://www.w3.org/2001/mstts'>
                                     <voice name='{}'>
                                         <prosody rate="{}" pitch='{}'  volume='{}'>

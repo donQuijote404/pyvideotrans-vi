@@ -30,6 +30,7 @@ if sys.platform == "win32":
 # ---------------------------------------------------------------------------
 # WebUI translations are intentionally isolated from the desktop/Qt catalogs.
 from videotrans.webui_i18n import tr  # noqa: E402
+from videotrans.configure._atomic_json import atomic_write_text  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # 初始化 videotrans 环境
@@ -64,10 +65,7 @@ def _load_params() -> dict:
 
 def _save_params(data: dict):
     """保存到 params.json"""
-    PARAMS_JSON.parent.mkdir(parents=True, exist_ok=True)
-    PARAMS_JSON.write_text(
-        json.dumps(data, indent=4, ensure_ascii=False), encoding="utf-8"
-    )
+    atomic_write_text(PARAMS_JSON, json.dumps(data, indent=4, ensure_ascii=False))
     # 同步更新内存中的 params
     params.getset_params(data)
 
@@ -82,10 +80,7 @@ def _load_settings() -> dict:
 
 
 def _save_settings(data: dict):
-    SETTINGS_JSON.parent.mkdir(parents=True, exist_ok=True)
-    SETTINGS_JSON.write_text(
-        json.dumps(data, indent=4, ensure_ascii=False), encoding="utf-8"
-    )
+    atomic_write_text(SETTINGS_JSON, json.dumps(data, indent=4, ensure_ascii=False))
     settings.parse_init(data)
 
 
@@ -170,9 +165,7 @@ def _load_ass_style():
 
 def _save_ass_style(s):
     Path(ASS_JSON_FILE).parent.mkdir(parents=True, exist_ok=True)
-    Path(ASS_JSON_FILE).write_text(
-        json.dumps(s, indent=4, ensure_ascii=False), encoding="utf-8"
-    )
+    atomic_write_text(ASS_JSON_FILE, json.dumps(s, indent=4, ensure_ascii=False))
 
 
 # ---------------------------------------------------------------------------
@@ -1176,6 +1169,14 @@ def build_ui():
                                 label=tr("Enable accelerator"),
                                 value=bool(_user_params.get("is_cuda", exists_hard())),
                             )
+                            cover_hardsub = gr.Checkbox(
+                                label=tr("Cover original subtitles"),
+                                value=bool(_user_params.get("cover_hardsub", False)),
+                            )
+                            film_mode = gr.Checkbox(
+                                label=tr("Film dubbing"),
+                                value=bool(_user_params.get("film_mode", False)),
+                            )
                         channel_warning = gr.Markdown("", visible=False)
 
                         start_btn = gr.Button(
@@ -1318,7 +1319,9 @@ def build_ui():
                         loop_bgm_name,
                         backaudio_volume_val,
                         cuda_val,
-                        device_val,
+                        cover_hardsub_val=False,
+                        film_mode_val=False,
+                        device_val=None,
                 ):
                     print(f"{file_path=}")
                     if not file_path:
@@ -1413,6 +1416,8 @@ def build_ui():
                             "is_separate": is_separate_val,
                             "recogn2pass": False,
                             "subtitle_type": subtitle_val,
+                            "cover_hardsub": bool(cover_hardsub_val),
+                            "film_mode": bool(film_mode_val),
                             "clear_cache": True,
                             "embed_bgm": embed_bgm_val,
                             "loop_backaudio": loop_bgm_val,
@@ -1570,6 +1575,8 @@ def build_ui():
                         loop_bgm,
                         backaudio_volume,
                         cuda_accel,
+                        cover_hardsub,
+                        film_mode,
                     ],
                     outputs=[log_output, video_preview, result_files, start_btn],
                 )

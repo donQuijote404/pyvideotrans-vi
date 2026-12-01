@@ -12,7 +12,8 @@ from videotrans.util.help_srt import get_subtitle_from_srt, simple_wrap, set_ass
 
 class SubtitleMixin:
 
-    def _process_subtitles(self) -> Union[tuple[str, str], None]:
+    def _process_subtitles(self, position=None) -> Union[tuple[str, str], None]:
+        """position: (at_bottom, margin_ratio) to put hard subtitles over the covered original ones."""
         _subtitles = [
             tr('nosubtitle'),
             tr('embedsubtitle'),
@@ -74,7 +75,7 @@ class SubtitleMixin:
             logger.debug(_msg)
             return os.path.basename(process_end_subtitle), subtitle_langcode
 
-        process_end_subtitle_ass = set_ass_font(process_end_subtitle)
+        process_end_subtitle_ass = set_ass_font(process_end_subtitle, position=position)
         _msg+=f'字幕文件:{process_end_subtitle_ass}\n'
         logger.debug(_msg)
         basename = os.path.basename(process_end_subtitle_ass)

@@ -200,6 +200,10 @@ def _create_tts_row(ui, parent):
     layout.addWidget(ui.label_4)
     layout.addWidget(ui.voice_role)
     layout.addWidget(ui.listen_btn)
+
+    ui.film_mode = QtWidgets.QCheckBox(parent)
+    ui.film_mode.setObjectName("film_mode")
+    layout.addWidget(ui.film_mode)
     layout.addStretch()
     return layout
 
@@ -229,12 +233,16 @@ def _create_alignment_row(ui, parent):
     ui.subtitle_type.setMinimumSize(QtCore.QSize(150, 30))
     ui.subtitle_type.setObjectName("subtitle_type")
 
+    ui.cover_hardsub = QtWidgets.QCheckBox(parent)
+    ui.cover_hardsub.setObjectName("cover_hardsub")
+
     layout.addWidget(ui.align_btn)
     layout.addWidget(ui.voice_autorate)
     layout.addWidget(ui.video_autorate)
     layout.addWidget(ui.remove_silent_mid)
     layout.addWidget(ui.align_sub_audio)
     layout.addWidget(ui.subtitle_type)
+    layout.addWidget(ui.cover_hardsub)
 
     ui.set_adv_status = QtWidgets.QPushButton()
     ui.set_adv_status.setText(tr('More settings'))

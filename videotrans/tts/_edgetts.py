@@ -84,7 +84,7 @@ class EdgeTTS(BaseTTS):
                             msg = f'Retry after {attempt}nd  '
                         communicate = Communicate(
                             item['text'], voice=item['role'], rate=self.rate,
-                            volume=self.volume, proxy=_control_obj.useproxy, pitch=self.pitch, connect_timeout=5
+                            volume=self.volume, proxy=_control_obj.useproxy, pitch=self._item_pitch(item), connect_timeout=5
                         )
                         # 防止WebSocket连接或数据读取无限挂起
                         await _save_atomic(communicate, item['filename'] + ".mp3")
@@ -165,7 +165,7 @@ class EdgeTTS(BaseTTS):
                     rate=self.rate,
                     volume=self.volume,
                     proxy=_control_obj.useproxy,
-                    pitch=self.pitch,
+                    pitch=self._item_pitch(self.queue_tts[0]),
                     connect_timeout=5
                 )
                 try:

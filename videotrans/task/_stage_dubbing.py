@@ -68,6 +68,12 @@ class DubbingMixin:
             if it['end_time'] < it['start_time'] or not it['text'].strip():
                 continue
             voice = line_roles.get(f'{it["line"]}', voice_role) if line_roles else voice_role
+            pitch = self.cfg.pitch
+            # Film mode: a voice per detected speaker, unless the line got a role by hand
+            if not (line_roles and f'{it["line"]}' in line_roles) and hasattr(self, '_film_line_voice'):
+                _film = self._film_line_voice(i)
+                if _film:
+                    voice, pitch = _film
             is_clone = str(voice).strip().lower() == 'clone' and self.cfg.tts_type in SUPPORT_CLONE
             # 克隆音色时，参考音频是从当前视频中裁切的，缓存键需包含视频 uuid，否则会用上其他视频中说话人的配音
             # uuid 由文件路径、大小和修改时间生成，再次处理同一视频时不变，仍会使用缓存
@@ -76,7 +82,7 @@ class DubbingMixin:
             # 没有模型设置的渠道缓存键不变，已有的缓存仍可使用
             _model = f"-{tts_model}" if tts_model else ''
 
-            _key = get_md5(f"{self.cfg.target_language_code}-{it['text']}-{voice}-{rate}-{self.cfg.volume}-{self.cfg.pitch}-{self.cfg.tts_type}-{settings.get('remove_dubb_silence', True)}-{settings.get('remove_dubb_all_silence', True)}-{settings.get('remove_dubb_silence_level', 'default')}-{settings.get('dubbing_normalize',False)}{_clone}{_model}{_style}")
+            _key = get_md5(f"{self.cfg.target_language_code}-{it['text']}-{voice}-{rate}-{self.cfg.volume}-{pitch}-{self.cfg.tts_type}-{settings.get('remove_dubb_silence', True)}-{settings.get('remove_dubb_all_silence', True)}-{settings.get('remove_dubb_silence_level', 'default')}-{settings.get('dubbing_normalize',False)}{_clone}{_model}{_style}")
 
             tmp_dict = {
                 "text": it['text'],
@@ -93,7 +99,7 @@ class DubbingMixin:
                 "role": voice,
                 "rate": rate,
                 "volume": self.cfg.volume,
-                "pitch": self.cfg.pitch,
+                "pitch": pitch,
                 "tts_type": self.cfg.tts_type,
                 "filename": f"{self.cfg.cache_folder}/{i}-{_key}.wav"
             }

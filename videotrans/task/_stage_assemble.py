@@ -1,4 +1,5 @@
 import glob
+import json
 import os
 import platform
 import shutil
@@ -125,9 +126,15 @@ class AssembleMixin:
         self.precent = min(max(95, self.precent), 98)
         _video_output_ext = settings.get('out_video_ext', '.mp4')
         subtitles_file, subtitle_langcode = None, None
+        cover = self._detect_hardsub(duration_ms) if self.cfg.cover_hardsub else None
+        cover_chain = self._cover_chain(cover)
         if self.cfg.subtitle_type > 0:
             self.signal(text=tr("Organize subtitles for embedding..."))
-            subtitles_file, subtitle_langcode = self._process_subtitles()
+            position = None
+            if cover_chain and self.cfg.subtitle_type in [1, 3]:
+                from videotrans.util.hardsub_cover import subtitle_margin
+                position = subtitle_margin(cover)
+            subtitles_file, subtitle_langcode = self._process_subtitles(position=position)
 
         if _video_output_ext!='.mp4':
             subtitle_langcode=translator.get_mkv_code(subtitle_langcode)
@@ -137,7 +144,8 @@ class AssembleMixin:
         logger.debug(f'最终合并视频前：音频时长 {audio_ms}ms, 视频时长: {duration_ms}ms ' + (f'，音频大于时长 {a_v_offset}ms, 应实现视频末尾定格' if a_v_offset>0 else ''))
         # 中间处理均为 h264, 若最终输出也是264，可直接 copy
         is_copy_mode = str(self.video_codec_num) == '264'
-        is_lossless= is_copy_mode and not self.cfg.video_autorate and self.cfg.subtitle_type not in [1, 3]
+        burn_in = self.cfg.subtitle_type in [1, 3] or bool(cover_chain)
+        is_lossless= is_copy_mode and not self.cfg.video_autorate and not burn_in
         if is_lossless:
             logger.debug(f'当前原始视频是标准264, 输出也是264，未视频慢速，未嵌入硬字幕，实现无损输出。')
 
@@ -176,7 +184,7 @@ class AssembleMixin:
                 fps_mode=["-r",f"{self.video_info['video_fps']}","-fps_mode","cfr"]
             elif self.cfg.video_autorate:
                 fps_mode=["-fps_mode","vfr"]
-            if self.cfg.subtitle_type not in [1, 3]:
+            if not burn_in:
                 if self.cfg.subtitle_type in [2, 4]:
                     cmd1.extend(["-i", subtitles_file])
                 cmd1.extend([
@@ -201,6 +209,7 @@ class AssembleMixin:
                         "-metadata:s:s:0",
                         f"language={subtitle_langcode}"
                     ])
+                self._add_original_audio(cmd1, cmd1, '-map', _video_output_ext)
 
                 cmd2 = [
                     "-movflags",
@@ -228,18 +237,36 @@ class AssembleMixin:
                         runffmpeg(cmd0 + cmd1 + enc_qua + cmd2, cmd_dir=self.cfg.cache_folder, force_cpu=True)
 
             else:
+                # Hard subtitles and/or covering the original ones: the video
+                # goes through a filter graph and is re-encoded.
+                soft_subs = self.cfg.subtitle_type in [2, 4]
+                vf_core = self._vf_core(subtitles_file if self.cfg.subtitle_type in [1, 3] else None, cover_chain)
+                if soft_subs:
+                    cmd1.extend(["-i", subtitles_file])
                 cmd1.append('-filter_complex')
-                subtitle_filter = [f"[0:v]subtitles=filename='{subtitles_file}'[v_out]"]
+                subtitle_filter = [f"[0:v]{vf_core}[v_out]"]
                 cmd2 = [
                     "-map",
                     "[v_out]",
                     "-map",
                     "1:a",
+                ]
+                if soft_subs:
+                    cmd2.extend(['-map', '2:s'])
+                cmd2.extend([
                     "-c:v",
                     f'libx{self.video_codec_num}',
                     '-c:a',
                     'copy',
-                ]
+                ])
+                if soft_subs:
+                    cmd2.extend([
+                        "-c:s",
+                        "mov_text" if _video_output_ext == '.mp4' else 'srt',
+                        "-metadata:s:s:0",
+                        f"language={subtitle_langcode}"
+                    ])
+                self._add_original_audio(cmd1, cmd2, '-filter_complex', _video_output_ext)
                 cmd3 = ["-movflags", "+faststart"]
 
                 if fps_mode:
@@ -251,7 +278,7 @@ class AssembleMixin:
                                     cmd_dir=self.cfg.cache_folder, force_cpu=True)
                 else:
                     try:
-                        hw_decode_args, vf_string, vcodec, enc_args = self._get_hard_cfg(subtitles_file)
+                        hw_decode_args, vf_string, vcodec, enc_args = self._get_hard_cfg(subtitles_file, vf_core=vf_core)
                         cmd2[cmd2.index('-c:v') + 1] = vcodec
                         self._subprocess(cmd0 + hw_decode_args + cmd1 + [vf_string] + cmd2 + enc_args + cmd3)
                     except Exception as e:
@@ -279,6 +306,113 @@ class AssembleMixin:
             if app_cfg.exit_soft:return
             time.sleep(1)
         return
+
+    def _add_original_audio(self, cmd_in: list, cmd_out: list, before: str, ext: str) -> None:
+        """Film mode: keep the source audio as a second, non-default audio track.
+
+        Inserts the source file as the last input (before the token 'before'
+        in cmd_in) and adds its mapping, codec and labels to cmd_out.
+        Skipped when the video was slowed down: the old audio would drift.
+        """
+        if not (getattr(self.cfg, 'film_mode', False) and self.should_dubbing):
+            return
+        if self.video_info.get('streams_audio', 0) < 1:
+            return
+        if self.cfg.video_autorate:
+            logger.debug('[film] video slowed down, original audio track not kept (it would be out of sync)')
+            return
+        pos = cmd_in.index(before)
+        idx = cmd_in[:pos].count('-i')
+        cmd_in[pos:pos] = ['-i', Path(self.cfg.name).as_posix()]
+
+        def _lang(name):
+            try:
+                code = translator.get_subtitle_code(show_target=name) or 'und'
+                return translator.get_mkv_code(code) if ext != '.mp4' else code
+            except Exception:
+                return 'und'
+
+        cmd_out.extend([
+            '-map', f'{idx}:a:0',
+            '-c:a:1', 'aac', '-b:a:1', '192k',
+            '-metadata:s:a:0', f'language={_lang(self.cfg.target_language)}',
+            '-metadata:s:a:0', f'title={tr("Dubbed audio")}',
+            '-metadata:s:a:1', f'language={_lang(self.cfg.source_language)}',
+            '-metadata:s:a:1', f'title={tr("Original audio")}',
+            '-disposition:a:0', 'default', '-disposition:a:1', '0',
+        ])
+
+    def _detect_hardsub(self, duration_ms: int):
+        """Find subtitles burned into novoice_mp4.
+
+        Returns a CoverRegion, or None when there are none or detection fails;
+        a failure must not stop the task, the video is then made without cover.
+        The result is cached next to the video so a rerun does not scan again.
+        """
+        from videotrans.util import hardsub_cover as hc
+        from videotrans.configure._paths import ROOT_DIR
+        title = tr('Detecting original subtitles...')
+        src = Path(self.cfg.novoice_mp4)
+        cache = Path(self.cfg.cache_folder) / 'hardsub_cover.json'
+        key = f'{src.stat().st_size}:{int(src.stat().st_mtime)}:{settings.get("hardsub_cover_fps", 3)}'
+        try:
+            data = json.loads(cache.read_text(encoding='utf-8'))
+            if data.get('key') == key:
+                logger.debug(f'[hardsub] using cached result {cache}')
+                return hc.CoverRegion.from_dict(data['region']) if data.get('region') else None
+        except (OSError, ValueError, TypeError, KeyError):
+            pass
+
+        self.signal(text=title)
+        try:
+            model_dir = f'{ROOT_DIR}/models/ocr'
+            model = Path(model_dir) / hc.MODEL_FILE
+            if not model.exists() or model.stat().st_size == 0:
+                from videotrans.util.help_down import down_file_from_hf
+                down_file_from_hf(model_dir, urls=[hc.MODEL_URL],
+                                  callback=lambda m: self.signal(text=f'{title} {m}'))
+            fps = float(settings.get('hardsub_cover_fps', 3) or 3)
+            region = hc.detect(self.cfg.novoice_mp4, model, duration=duration_ms / 1000.0,
+                               fps=min(10.0, max(1.0, fps)),
+                               callback=lambda m: self.signal(text=f'{title} {m}'),
+                               stop=self._exit)
+        except hc.DetectCancelled:
+            return None
+        except Exception as e:
+            logger.exception(f'[hardsub] detection failed: {e}', exc_info=True)
+            self.signal(text=tr('hardsub_detect_failed') + str(e))
+            return None
+        try:
+            cache.write_text(json.dumps({'key': key, 'region': region.to_dict() if region else None}),
+                             encoding='utf-8')
+        except OSError:
+            pass
+        if region is None:
+            self.signal(text=tr('No original subtitles found'))
+        else:
+            self.signal(text=tr('hardsub_found', len(region.intervals)))
+        return region
+
+    def _cover_chain(self, cover) -> str:
+        """Filter fragment that covers the original subtitles, or '' for none."""
+        if not cover or not cover.intervals:
+            return ''
+        from videotrans.util import hardsub_cover as hc
+        mode = settings.get('hardsub_cover_mode', 'blur')
+        mode = mode if mode in hc.COVER_MODES else 'blur'
+        cmd_file = 'hardsub_cover.cmd'
+        Path(self.cfg.cache_folder, cmd_file).write_text(hc.sendcmd_script(cover.intervals, mode), encoding='utf-8')
+        chain = hc.filter_chain(cover, cmd_file, mode)
+        logger.debug(f'[hardsub] cover chain: {chain}')
+        return chain
+
+    @staticmethod
+    def _vf_core(subtitles_file, cover_chain='') -> str:
+        """The middle of a [0:v]...[v_out] chain: cover first, then burn the new subtitles on top."""
+        parts = [cover_chain] if cover_chain else []
+        if subtitles_file:
+            parts.append(f"subtitles=filename='{subtitles_file}'")
+        return ','.join(parts)
 
     def _get_origin_audio(self, output,duration_ms=0):
         if self.video_info.get('streams_audio', 0) == 0:
@@ -316,7 +450,7 @@ class AssembleMixin:
             self.signal(text=tr('kaishihebing') + f' {end_time}')
             time.sleep(0.5)
 
-    def _get_hard_cfg(self, subtitles_file=None, codec=None):
+    def _get_hard_cfg(self, subtitles_file=None, codec=None, vf_core=None):
         os_name = platform.system()
         if not app_cfg.video_codec:
             app_cfg.video_codec = get_video_codec(compat=self.video_codec_num)
@@ -337,7 +471,8 @@ class AssembleMixin:
         _crf = f'{settings.get("crf", 23)}'
 
         global_args = []
-        vf_string = f"[0:v]subtitles=filename='{subtitles_file}'[v_out]"
+        core = vf_core or f"subtitles=filename='{subtitles_file}'"
+        vf_string = f"[0:v]{core}[v_out]"
 
         _preset = settings.get('preset', 'medium')
         if 'fast' in _preset:
@@ -362,9 +497,9 @@ class AssembleMixin:
             enc_args = ['-cq', _crf, '-preset', PRESET_MAP.get('nvenc').get(_preset, 'p4')]
             if settings.get('hw_decode'):
                 global_args = ['-hwaccel', 'cuda', '-hwaccel_output_format', 'cuda']
-                vf_string = f"[0:v]hwdownload,format=nv12,subtitles=filename='{subtitles_file}',hwupload_cuda[v_out]"
+                vf_string = f"[0:v]hwdownload,format=nv12,{core},hwupload_cuda[v_out]"
             else:
-                vf_string = f"[0:v]subtitles=filename='{subtitles_file}'[v_out]"
+                vf_string = f"[0:v]{core}[v_out]"
 
             return global_args, vf_string, vcodec, enc_args
         if hw_type in ['videotoolbox']:
@@ -379,12 +514,12 @@ class AssembleMixin:
                 device = devices[0] if devices else '/dev/dri/renderD128'
                 if settings.get('hw_decode'):
                     global_args = ['-hwaccel', 'vaapi', '-hwaccel_device', device, '-hwaccel_output_format', 'vaapi']
-                    vf_string = f"[0:v]hwdownload,format=nv12,subtitles=filename='{subtitles_file}',format=nv12,hwupload[v_out]"
+                    vf_string = f"[0:v]hwdownload,format=nv12,{core},format=nv12,hwupload[v_out]"
                 else:
                     global_args = [
                         '-init_hw_device', f'vaapi=vaapi:{device}'
                     ]
-                    vf_string = f"[0:v]subtitles=filename='{subtitles_file}',format=nv12,hwupload[v_out]"
+                    vf_string = f"[0:v]{core},format=nv12,hwupload[v_out]"
                 vcodec = "h264_vaapi" if codec == '264' else "hevc_vaapi"
                 enc_args = ['-qp', _crf, '-preset', PRESET_MAP.get('vaapi').get(_preset, 'medium')]
                 return global_args, vf_string, vcodec, enc_args

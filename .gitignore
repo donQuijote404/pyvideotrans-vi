@@ -25,6 +25,8 @@ videotrans/ass.json
 videotrans/codec.json
 videotrans/cfg.json
 videotrans/params.json
+videotrans/*.json.bak
+videotrans/*.json.*.tmp
 videotrans/languages.json
 videotrans/webui_state.json
 videotrans/devices.json

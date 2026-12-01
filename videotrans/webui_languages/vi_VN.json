@@ -549,5 +549,7 @@
   "max_video_pts_rate_notice": "Hệ số làm chậm video tối đa cho phép. Mặc định: 10 (tối đa: 10).",
   "cjk_len_notice": "Số ký tự tối đa mỗi dòng trước khi xuống dòng với phụ đề CJK (Trung/Nhật/Hàn). Áp dụng cho phụ đề đã dịch hoặc kết quả chuyển giọng nói thành văn bản độc lập.",
   "other_len_notice": "Số ký tự tối đa mỗi dòng trước khi xuống dòng với phụ đề không phải CJK. Áp dụng cho phụ đề đã dịch hoặc kết quả chuyển giọng nói thành văn bản độc lập.",
-  "llm_resegment_notice": "Dùng LLM để chia lại câu thay vì chỉ sửa lỗi. Phụ đề sẽ được sắp xếp và chia lại theo ranh giới ngữ nghĩa thay vì chỉ sửa lỗi chính tả."
+  "llm_resegment_notice": "Dùng LLM để chia lại câu thay vì chỉ sửa lỗi. Phụ đề sẽ được sắp xếp và chia lại theo ranh giới ngữ nghĩa thay vì chỉ sửa lỗi chính tả.",
+  "Cover original subtitles": "Che sub gốc (làm mờ phụ đề có sẵn trong video)",
+  "Film dubbing": "Lồng tiếng phim (giọng riêng cho từng nhân vật, giữ nhạc nền)"
 }

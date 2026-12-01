@@ -8,6 +8,7 @@ from typing import Dict
 
 from videotrans.configure._paths import ROOT_DIR
 from videotrans.configure._logging import _write_with_retry
+from videotrans.configure._atomic_json import path_lock, read_json_dict
 from videotrans.configure.constants import (
     CHATTTS_ROLES,
     OPENAIRECOGNAPI_MODELS,
@@ -48,15 +49,12 @@ class AppSettings:
             return self.to_dict()
 
         default = self._get_defaults()
-        if not Path(self._json_path).exists():
+        # Falls back to cfg.json.bak when the file is broken (see _atomic_json).
+        temp_json = read_json_dict(self._json_path)
+        if temp_json is None:
             self._apply_dict(default)
-            self._save_to_disk()
-            return default
-
-        try:
-            temp_json = json.loads(Path(self._json_path).read_text(encoding='utf-8'))
-        except json.JSONDecodeError:
-            self._apply_dict(default)
+            if not Path(self._json_path).exists():
+                self._save_to_disk()
             return default
 
         merged_settings = {}
@@ -149,6 +147,8 @@ class AppSettings:
             "del_end_punc": True,
             "force_lib": False,
             "hw_decode": False,
+            "hardsub_cover_mode": "blur",  # blur | box, how to cover burned-in subtitles
+            "hardsub_cover_fps": 3,  # frames per second scanned when looking for them
             "bit8": False,# 针对 qwen3-tts和glmasr使用8位量化处理？
             "preset": "slow",
             "ffmpeg_cmd": "",
@@ -228,12 +228,16 @@ class AppSettings:
             setattr(self, attr_name, v)
 
     def to_dict(self) -> Dict:
-        data = {k: v for k, v in self.__dict__.items() if not k.startswith('_')}
+        # Copy first: another thread may add a key while this iterates.
+        data = {k: v for k, v in self.__dict__.copy().items() if not k.startswith('_')}
         return data
 
     def _save_to_disk(self):
         try:
-            _write_with_retry(self._json_path, json.dumps(self.to_dict(), ensure_ascii=False))
+            # Snapshot and write under one lock so an older snapshot cannot
+            # land after a newer one.
+            with path_lock(self._json_path):
+                _write_with_retry(self._json_path, json.dumps(self.to_dict(), ensure_ascii=False))
         except Exception as e:
             logging.getLogger('VideoTrans').exception(f'保存settings到本地失败：{e}', exc_info=True)
 
@@ -264,6 +268,7 @@ class AppSettings:
             "compression_ratio_threshold",
             "translation_wait",
             "dubbing_wait",
+            "hardsub_cover_fps",
         ]
         int_type = [
             "crf",

@@ -6,14 +6,66 @@ from videotrans.configure.config import ROOT_DIR, logger
 from videotrans.util._srt_parse import get_subtitle_from_srt
 
 
-def set_ass_font(srtfile: str) -> str:
-    from . import help_ffmpeg
+def apply_ass_position(ass_file: str, at_bottom: bool, margin_ratio: float) -> None:
+    """Move every style to the bottom or top edge with the given vertical margin.
+
+    margin_ratio is a fraction of the frame height; it is converted to the
+    script's PlayResY so it lands in the same place at any video size.
+    The horizontal part of each style's alignment is kept.
+    """
+    try:
+        with open(ass_file, 'r', encoding='utf-8-sig') as f:
+            lines = f.read().splitlines(keepends=True)
+    except OSError as e:
+        logger.warning(f"[apply_ass_position] cannot read {ass_file}: {e}")
+        return
+    play_y = 288  # libass default when the script does not say
+    for line in lines:
+        m = re.match(r'\s*PlayResY\s*:\s*(\d+)', line)
+        if m:
+            play_y = int(m.group(1)) or 288
+            break
+    margin = max(0, round(margin_ratio * play_y))
+    fields = []
+    out = []
+    for line in lines:
+        s = line.strip()
+        if s.startswith('Format:') and 'Alignment' in s and 'MarginV' in s:
+            fields = [x.strip() for x in s[len('Format:'):].split(',')]
+        elif s.startswith('Style:') and fields:
+            parts = [x.strip() for x in s[len('Style:'):].split(',')]
+            if len(parts) == len(fields):
+                ia, iv = fields.index('Alignment'), fields.index('MarginV')
+                try:
+                    col = (int(parts[ia]) - 1) % 3
+                except ValueError:
+                    col = 1
+                parts[ia] = str((1 if at_bottom else 7) + col)
+                parts[iv] = str(margin)
+                eol = '\r\n' if line.endswith('\r\n') else '\n'
+                line = 'Style: ' + ','.join(parts) + eol
+        out.append(line)
+    with open(ass_file, 'w', encoding='utf-8', newline='') as f:
+        f.writelines(out)
+
+
+def set_ass_font(srtfile: str, position=None) -> str:
     """
     Convert SRT to ASS with custom styles:
     - Main style (Default) for primary text
     - Bottom style for secondary text after '###' marker
     - Remove '###' markers
+    position: optional (at_bottom, margin_ratio) to place the subtitles over
+    a covered area, see apply_ass_position.
     """
+    ass_file_path = _set_ass_font(srtfile)
+    if position and os.path.exists(ass_file_path) and ass_file_path.endswith('.ass'):
+        apply_ass_position(ass_file_path, *position)
+    return ass_file_path
+
+
+def _set_ass_font(srtfile: str) -> str:
+    from . import help_ffmpeg
     if not os.path.exists(srtfile) or os.path.getsize(srtfile) == 0:
         return os.path.basename(srtfile)
 

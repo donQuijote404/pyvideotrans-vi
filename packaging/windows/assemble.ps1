@@ -28,7 +28,7 @@ Get-ChildItem $src -Recurse -File | Where-Object {
 }
 # runtime-generated user files must not ship
 foreach ($f in 'params.json', 'cfg.json', 'codec.json', 'ass.json', 'languages.json', 'webui_state.json', 'devices.json', 'glossary.txt') {
-    Remove-Item (Join-Path $dst $f) -ErrorAction SilentlyContinue
+    Remove-Item (Join-Path $dst $f), (Join-Path $dst "$f.bak") -ErrorAction SilentlyContinue
 }
 
 # 2. reference audios used by F5-TTS & co.
@@ -66,6 +66,16 @@ try {
     Write-Warning "rubberband not bundled: $_"
 }
 Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+
+# 5b. text detection model for "Cover original subtitles" (~5 MB, Apache-2.0, PaddleOCR PP-OCRv4).
+# The app downloads it on first use when missing, so a failure here is not fatal.
+try {
+    $ocr = Join-Path $Dist 'models/ocr'
+    New-Item -ItemType Directory -Force -Path $ocr | Out-Null
+    Invoke-WebRequest 'https://huggingface.co/SWHL/RapidOCR/resolve/main/PP-OCRv4/ch_PP-OCRv4_det_infer.onnx' -OutFile "$ocr/ch_PP-OCRv4_det_infer.onnx"
+} catch {
+    Write-Warning "text detection model not bundled: $_"
+}
 
 # 6. version / variant info
 @"

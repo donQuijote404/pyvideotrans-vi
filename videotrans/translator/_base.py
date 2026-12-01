@@ -51,6 +51,8 @@ class BaseTrans(BaseCon):
     max_tokens:int=8192
     reasoning_effort:str=None
     extra_body:Union[dict,None]=None
+    # Film mode: {'srt': ..., 'text': ...} character section for the prompt (see util/film_cast.py)
+    cast_info:Union[dict,None]=None
 
     def __post_init__(self):
         super().__post_init__()
@@ -199,7 +201,14 @@ class BaseTrans(BaseCon):
 
     def _get_key(self, it) -> str:
         it=serial(it)
-        return get_md5(f'{self.translate_type}-{self.api_url}-{self.aisendsrt}-{self.model_name}-{self.source_code}-{self.target_code}-{it}-{settings.get("ultimate_mini")}-{settings.get("aitrans_context")}')
+        _cast = self._cast_text()
+        _cast = f'-{get_md5(_cast)}' if _cast else ''
+        return get_md5(f'{self.translate_type}-{self.api_url}-{self.aisendsrt}-{self.model_name}-{self.source_code}-{self.target_code}-{it}-{settings.get("ultimate_mini")}-{settings.get("aitrans_context")}{_cast}')
+
+    def _cast_text(self) -> str:
+        if not self.cast_info:
+            return ''
+        return (self.cast_info.get('srt' if self.aisendsrt else 'text') or '').strip()
     
     def _set_context(self,target_code=None):
         if not self.text_list: return '' # LLM  error correction or LLM re-segment
@@ -207,7 +216,18 @@ class BaseTrans(BaseCon):
         lang_prompt_file=f'{ROOT_DIR}/videotrans/prompts/language_prompts/{self.common_target_code}.txt'
         if Path(lang_prompt_file).exists():
             lang_prompt=Path(lang_prompt_file).read_text(encoding='utf-8')
-        prompt = get_prompt(ainame=self.ainame,aisendsrt=self.aisendsrt).replace('{lang}',target_code or self.target_code).replace('{lang_prompt}',lang_prompt)
+        raw_prompt = get_prompt(ainame=self.ainame,aisendsrt=self.aisendsrt)
+        cast = self._cast_text()
+        if cast:
+            # Put the film characters next to the language rules; prompts without
+            # that slot get them before the context slot or at the top.
+            if '{lang_prompt}' in raw_prompt:
+                lang_prompt = f'{lang_prompt}\n\n{cast}'
+            elif '{context_info}' in raw_prompt:
+                raw_prompt = raw_prompt.replace('{context_info}', cast + '\n\n{context_info}', 1)
+            else:
+                raw_prompt = cast + '\n\n' + raw_prompt
+        prompt = raw_prompt.replace('{lang}',target_code or self.target_code).replace('{lang_prompt}',lang_prompt)
         # 极致精简
         last_prompt=''
         if settings.get('ultimate_mini'):

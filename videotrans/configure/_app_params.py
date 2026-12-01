@@ -8,6 +8,7 @@ from typing import Dict
 
 from videotrans.configure._paths import ROOT_DIR
 from videotrans.configure._logging import _write_with_retry
+from videotrans.configure._atomic_json import path_lock, read_json_dict
 
 
 @dataclass
@@ -32,15 +33,13 @@ class AppParams:
             return self.to_dict()
 
         default = self._get_defaults()
-        if Path(self._json_path).exists():
-            try:
-                loaded = json.loads(Path(self._json_path).read_text(encoding='utf-8'))
-                # 单独更新 f5tts_role
-                loaded['f5tts_role'] = self._add_default_roles(loaded.get('f5tts_role', ''), default['f5tts_role'])
-                default.update(loaded)
-            except (OSError, json.JSONDecodeError):
-                pass
-        else:
+        # Falls back to params.json.bak when the file is broken (see _atomic_json).
+        loaded = read_json_dict(self._json_path)
+        if loaded is not None:
+            # 单独更新 f5tts_role
+            loaded['f5tts_role'] = self._add_default_roles(loaded.get('f5tts_role', ''), default['f5tts_role'])
+            default.update(loaded)
+        elif not Path(self._json_path).exists():
             self._apply_dict(default)
             self._save_to_disk()
 
@@ -80,6 +79,8 @@ class AppParams:
             "fix_punc": 0, #1= 恢复标点，2= 删除标点
 
             "subtitle_type": 2,#默认嵌入软字母
+            "cover_hardsub": False,  # 遮盖原视频中的硬字幕
+            "film_mode": False,  # 电影配音模式
 
             "target_dir": "",
 
@@ -139,11 +140,15 @@ class AppParams:
             setattr(self, k, v)
 
     def to_dict(self) -> Dict:
-        return {k: v for k, v in self.__dict__.items() if not k.startswith('_')}
+        # Copy first: another thread may add a key while this iterates.
+        return {k: v for k, v in self.__dict__.copy().items() if not k.startswith('_')}
 
     def _save_to_disk(self):
         try:
-            _write_with_retry(self._json_path, json.dumps(self.to_dict(), ensure_ascii=False))
+            # Snapshot and write under one lock so an older snapshot cannot
+            # land after a newer one.
+            with path_lock(self._json_path):
+                _write_with_retry(self._json_path, json.dumps(self.to_dict(), ensure_ascii=False))
         except Exception as e:
             logging.getLogger('VideoTrans').exception(f'保存 params 到本地失败：{e}', exc_info=True)
 
