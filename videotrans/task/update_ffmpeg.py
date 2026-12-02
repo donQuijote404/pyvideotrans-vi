@@ -31,13 +31,15 @@ latest_release = response.json()
 latest_version = latest_release["tag_name"]
 # BtbN only keeps the last few release branches; n7.0 is gone. Prefer 8.1, else the newest win64-gpl build.
 import re
-_assets = [a for a in latest_release.get("assets", [])
-           if re.match(r"^ffmpeg-n\d+\.\d+-latest-win64-gpl-\d+\.\d+\.zip$", a["name"])]
-_preferred = [a for a in _assets if a["name"].startswith("ffmpeg-n8.1-")]
+# Names changed over time (ffmpeg-n8.1-latest-win64-gpl-8.1.zip, ffmpeg-n8.1.4-win64-gpl-8.1.zip,
+# ffmpeg-n9.1-7-g<sha>-win64-gpl-9.1.zip): only the release branch at the end is relied on.
+_BRANCH = re.compile(r"^ffmpeg-n\d[\w.\-]*-win64-gpl-(\d+)\.(\d+)\.zip$")
+_assets = [a for a in latest_release.get("assets", []) if _BRANCH.match(a["name"])]
+_preferred = [a for a in _assets if _BRANCH.match(a["name"]).groups() == ("8", "1")]
 if not _assets:
     raise SystemExit("No win64-gpl ffmpeg build found on BtbN/FFmpeg-Builds")
 _asset = _preferred[0] if _preferred else sorted(
-    _assets, key=lambda a: tuple(int(x) for x in re.match(r"^ffmpeg-n(\d+)\.(\d+)", a["name"]).groups()))[-1]
+    _assets, key=lambda a: tuple(int(x) for x in _BRANCH.match(a["name"]).groups()))[-1]
 download_url = _asset["browser_download_url"]
 _folder = _asset["name"][:-len(".zip")]
 

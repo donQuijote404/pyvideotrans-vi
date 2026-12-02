@@ -43,12 +43,16 @@ New-Item -ItemType Directory -Force -Path $ff | Out-Null
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("pvt-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 # BtbN keeps only the last few release branches under "latest"; prefer 8.1, else the newest one.
+# Asset names changed over time (ffmpeg-n8.1-latest-win64-gpl-8.1.zip, ffmpeg-n8.1.4-win64-gpl-8.1.zip,
+# ffmpeg-n9.1-7-g<sha>-win64-gpl-9.1.zip): rely only on the branch at the end. The master build
+# (ffmpeg-N-...-win64-gpl.zip) and the -shared builds do not match.
 $headers = @{ 'User-Agent' = 'pyvideotrans-build' }
 if ($env:GITHUB_TOKEN) { $headers['Authorization'] = "Bearer $env:GITHUB_TOKEN" }
+$branchRe = '^ffmpeg-n[0-9][\w.\-]*-win64-gpl-(\d+\.\d+)\.zip$'
 $assets = (Invoke-RestMethod 'https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest' -Headers $headers).assets |
-    Where-Object { $_.name -match '^ffmpeg-n(\d+\.\d+)-latest-win64-gpl-\d+\.\d+\.zip$' }
-$pick = $assets | Where-Object { $_.name -like 'ffmpeg-n8.1-*' } | Select-Object -First 1
-if (-not $pick) { $pick = $assets | Sort-Object { [version]($_.name -replace '^ffmpeg-n(\d+\.\d+)-.*$', '$1') } | Select-Object -Last 1 }
+    Where-Object { $_.name -cmatch $branchRe }
+$pick = $assets | Where-Object { $_.name -cmatch '-win64-gpl-8\.1\.zip$' } | Select-Object -First 1
+if (-not $pick) { $pick = $assets | Sort-Object { [version]($_.name -creplace $branchRe, '$1') } | Select-Object -Last 1 }
 if (-not $pick) { throw 'no win64-gpl ffmpeg build found on BtbN/FFmpeg-Builds' }
 Write-Host "ffmpeg: $($pick.name)"
 Invoke-WebRequest $pick.browser_download_url -OutFile "$tmp/ffmpeg.zip"
