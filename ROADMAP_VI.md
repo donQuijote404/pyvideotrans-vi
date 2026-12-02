@@ -83,7 +83,7 @@ Cách làm F3 + F5 + F7:
 - Sub mới được căn giữa theo chiều dọc trong vùng che (`{\an5\pos}` từng câu, `_srt_ass.apply_ass_center`).
 - Chọn và nhập font cho sub: nút "Nhập font..." trong hộp thoại kiểu phụ đề chép file .ttf/.otf vào `videotrans/styles/fonts`. Tên font được đọc từ chính file để ffmpeg tìm đúng (`videotrans/util/sub_fonts.py`). File `ass.json` còn nguyên kiểu mặc định cũ (Arial) được tự nâng lên kiểu mặc định mới.
 
-Giao diện cửa sổ chính (02/12/2026, chưa build, `videotrans/ui/_sections_vi.py`):
+Giao diện cửa sổ chính (02/12/2026, có trong build-11, `videotrans/ui/_sections_vi.py`):
 - Các ô cài đặt gom vào 5 khung đánh số theo thứ tự làm việc: Video nguồn và nơi lưu → Nhận dạng giọng nói (kèm ngôn ngữ nói) → Dịch phụ đề → Lồng tiếng (kèm lồng tiếng phim, giọng gốc) → Đồng bộ và phụ đề. Nhãn thẳng cột, ô chọn giãn theo cửa sổ; khung không dùng ở chế độ hiện tại (ví dụ Lồng tiếng khi chỉ phiên âm) tự ẩn và đánh số lại.
 - Không còn chữ đè lên nhau ở màn 1366×768; khi không đủ chiều cao thì phần cài đặt cuộn được.
 - "Tùy chọn thêm ▾" chia hai dòng mỗi nhóm; nút "Kiểu phụ đề" đưa ra ngay cạnh ô kiểu phụ đề.
@@ -95,7 +95,7 @@ Giao diện cửa sổ chính (02/12/2026, chưa build, `videotrans/ui/_sections
 - Kéo thả video hoặc thư mục vào cửa sổ để thêm việc (như nút Chọn video). Mở "Tùy chọn thêm" thì tự cuộn tới, mũi tên đổi ▾/▴; nút "Kiểu phụ đề" trùng lặp trong đó được bỏ.
 - Khung xem trước phụ đề có tiêu đề, hai nút nhập SRT xếp dọc nên khung hẹp được.
 
-Tối ưu cho bản GPU (02/12/2026, chưa build; từ nay chỉ build bản GPU):
+Tối ưu cho bản GPU (02/12/2026, có trong build-11; từ nay chỉ build bản GPU):
 - Dò sub cứng: model dò chữ chạy theo lô (8 dải trên CPU, 16 trên GPU) và chạy trên card NVIDIA. Bản GPU thay `onnxruntime` bằng `onnxruntime-gpu` (dùng DLL CUDA/cuDNN có sẵn trong PyTorch); không có card hoặc lỗi thì tự về CPU. Đo trên video thử 10 phút: model chiếm khoảng 28/35 giây của lượt quét, giải mã video chỉ khoảng 4 giây, nên chạy model trên GPU là chỗ được lợi nhất. Selftest báo lỗi nếu bản GPU thiếu CUDA cho onnxruntime.
 - Lồng tiếng song song: không đổi. Edge-TTS đã đọc 10 câu cùng lúc; các model chạy trên máy (F5…) chạy trong một tiến trình GPU riêng; các API trả phí giữ 1 luồng để tránh bị chặn vì gửi quá nhanh (vẫn chỉnh được ở "Số luồng lồng tiếng").
 - Câu dịch quá dài (lồng tiếng phim): câu lồng tiếng dài hơn lúc nhân vật nói quá 1,25 lần (`film_shorten_ratio`) được AI viết lại ngắn hơn theo số từ tối đa, giữ nghĩa và xưng hô, rồi lồng tiếng lại; phụ đề đổi theo. Dùng kênh dịch AI của việc, nếu không có thì kênh AI của "Hiệu chỉnh bằng LLM". Tắt được bằng `film_shorten_lines`. Phần còn dư vẫn được tăng tốc như trước.
