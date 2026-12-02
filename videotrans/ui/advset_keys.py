@@ -62,7 +62,8 @@ notices = {
                'uvr_models', 
                'noise_model',
                'batch_nums', 'show_more_settings', 'process_max',
-               'process_max_gpu', 'device_name', 'bit8', 'resume_unfinished', 'resume_keep_days'],
+               'process_max_gpu', 'device_name', 'bit8', 'resume_unfinished', 'resume_keep_days',
+               'update_check_on_start', 'update_repo', 'update_token'],
     'video': ['crf', 'preset', 'video_codec', 'out_video_ext', 'fps_mode', 'force_lib', 'hw_decode', 'ffmpeg_cmd',
               'hardsub_cover_mode', 'hardsub_cover_fps'],
     'whisper': [

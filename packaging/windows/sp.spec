@@ -126,7 +126,9 @@ a = Analysis(
     hookspath=[],
     runtime_hooks=[],
     excludes=EXCLUDES,
-    module_collection_mode={p: "pyz+py" for p in PY_SOURCE_PACKAGES},
+    # videotrans as loose .py files (not inside the exes): an update of the app code then
+    # replaces small files only, and the exes stay the same (see videotrans/util/updater.py)
+    module_collection_mode={**{p: "pyz+py" for p in PY_SOURCE_PACKAGES}, "videotrans": "py"},
     noarchive=False,
 )
 pyz = PYZ(a.pure)

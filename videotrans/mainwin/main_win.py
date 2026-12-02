@@ -51,6 +51,8 @@ class MainWindow(BindSignalsMixin, LifecycleMixin, QMainWindow, Ui_MainWindow):
         s.start()
         self._set_default()
         self.setAcceptDrops(True)  # videos or folders can be dropped on the window
+        from videotrans.mainwin._update_check import schedule_update_check
+        schedule_update_check(self)
 
     def _can_drop(self, event):
         return (event.mimeData().hasUrls() and self.win_action is not None

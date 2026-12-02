@@ -75,7 +75,7 @@ jobs:
         run: uv run --no-sync python -c "import torch; print(torch.__version__, 'cuda', torch.version.cuda)"
 
       - name: Vietnamese build tests
-        run: uv run --no-sync pytest -q -p no:cacheprovider tests/test_vi_tn.py tests/test_hardsub_cover.py tests/test_hardsub_cover_app.py tests/test_atomic_json.py tests/test_film_cast.py tests/test_film_mode_app.py tests/test_film_series.py tests/test_film_clone_dubbing.py tests/test_video_speed.py tests/test_resume.py tests/test_task_stop.py tests/test_film_sync_mix.py tests/test_sub_fonts.py tests/test_ui_sections.py tests/test_film_optimize.py
+        run: uv run --no-sync pytest -q -p no:cacheprovider tests/test_vi_tn.py tests/test_hardsub_cover.py tests/test_hardsub_cover_app.py tests/test_atomic_json.py tests/test_film_cast.py tests/test_film_mode_app.py tests/test_film_series.py tests/test_film_clone_dubbing.py tests/test_video_speed.py tests/test_resume.py tests/test_task_stop.py tests/test_film_sync_mix.py tests/test_sub_fonts.py tests/test_ui_sections.py tests/test_film_optimize.py tests/test_updater.py
 
       - name: Full test suite (informational)
         continue-on-error: true
@@ -87,6 +87,8 @@ jobs:
           $v = (Select-String -Path videotrans/__init__.py -Pattern 'VERSION = "(.+)"').Matches[0].Groups[1].Value
           if ($env:GITHUB_REF_TYPE -eq 'tag') { $v = $env:GITHUB_REF_NAME -replace '^vi-', '' }
           "version=$v-vi" >> $env:GITHUB_OUTPUT
+          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { "build-$env:GITHUB_RUN_NUMBER" }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
 
       - name: PyInstaller
         run: uv run --no-sync pyinstaller packaging/windows/sp.spec --noconfirm --clean --distpath dist --workpath build
@@ -124,6 +126,15 @@ jobs:
             if (Test-Path "$env:APP_DIR/$d") { Get-ChildItem "$env:APP_DIR/$d" -Force | Remove-Item -Recurse -Force } }
           Remove-Item "$env:APP_DIR/start_error.txt" -ErrorAction SilentlyContinue
 
+      # In-app updates: a manifest of every file, and a zip of the files changed since the
+      # last build of this variant (the app downloads only that; see videotrans/util/updater.py)
+      - name: Update files (manifest, patch)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          uv run --no-sync python packaging/windows/make_update.py --dist $env:APP_DIR --variant ${{ matrix.variant }} --tag ${{ steps.ver.outputs.tag }} --version ${{ steps.ver.outputs.version }} --repo ${{ github.repository }} --out release --notes notes/body.md
+          if ($LASTEXITCODE -ne 0) { throw "make_update failed ($LASTEXITCODE)" }
+
       - name: Package (.7z, split at 1900 MB for GitHub Releases)
         run: |
           New-Item -ItemType Directory -Force release | Out-Null
@@ -140,8 +151,4 @@ jobs:
           prerelease: ${{ github.ref_type != 'tag' }}
           name: ${{ github.ref_type == 'tag' && format('pyVideoTrans {0} (Windows)', steps.ver.outputs.version) || format('Test build {0} - {1}', github.run_number, steps.ver.outputs.version) }}
           files: release/*
-          body: |
-            Bản tiếng Việt cho Windows 10/11.
-            - gpu: máy có card NVIDIA (driver hỗ trợ CUDA 12.8)
-            - cpu: mọi máy, nhẹ hơn
-            Tải tất cả các phần .7z.00x của một bản về cùng thư mục, dùng 7-Zip giải nén tệp .7z.001, rồi chạy sp.exe.
+          body_path: notes/body.md

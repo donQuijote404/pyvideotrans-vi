@@ -132,6 +132,7 @@ MENU_CFG_TOOLS = [
 # 菜单--帮助，每个  tuple 是一个菜单，
 MENU_CFG_HELP = [
     # 帮助
+    ("check_update", tr("Check for updates"), None),
     ("website", tr("Documents"), "https://pyvideotrans.com"),
     ("bbs", tr("Having problems? Ask"), "https://bbs.pyvideotrans.com"),
     ("git", "Github Repository", "https://github.com/jianchang512/pyvideotrans"),

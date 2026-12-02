@@ -157,6 +157,9 @@ class AppSettings:
             "film_original_gap_volume": 0.8,  # film mode: volume of the original voices between the dubbed lines
             "film_shorten_lines": True,  # film mode: ask the LLM to shorten dubbed lines much longer than the speech
             "film_shorten_ratio": 1.25,  # ... when the dub is longer than this times the speech
+            "update_check_on_start": True,  # look for a new build (Windows build) once a day at start
+            "update_repo": "",  # GitHub repo of the builds; empty = the repo the build came from
+            "update_token": "",  # GitHub token, only needed when that repo is private
             "bit8": False,# 针对 qwen3-tts和glmasr使用8位量化处理？
             "preset": "slow",
             "ffmpeg_cmd": "",
