@@ -1,9 +1,10 @@
 from videotrans.process._audio_separate import vocal_bgm, vocal_bgm_spleeter
 from videotrans.process._audio_noise import remove_noise, fix_punc
 from videotrans.process._audio_speakers import cam_speakers, pyannote_speakers, built_speakers
+from videotrans.process._speaker_embed import speaker_embeddings
 
 __all__ = [
     'vocal_bgm', 'vocal_bgm_spleeter',
     'remove_noise', 'fix_punc',
-    'cam_speakers', 'pyannote_speakers', 'built_speakers'
+    'cam_speakers', 'pyannote_speakers', 'built_speakers', 'speaker_embeddings'
 ]

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import json
 import platform
+import shutil
 import subprocess
 import sys
 import time
@@ -8,6 +9,23 @@ from pathlib import Path
 
 from videotrans.configure.config import ROOT_DIR, app_cfg, settings, logger
 from videotrans.configure import config
+
+
+def _has_nvidia() -> bool:
+    """True when an NVIDIA card is present, so NVENC is worth testing.
+
+    The CPU build ships torch without CUDA, so torch alone cannot tell; the
+    card count from NVML and nvidia-smi on PATH (the driver installs it) can.
+    """
+    if getattr(app_cfg, 'NVIDIA_COUNT', 0) > 0:
+        return True
+    try:
+        import torch
+        if torch.cuda.is_available():
+            return True
+    except Exception:
+        pass
+    return bool(shutil.which('nvidia-smi'))
 
 
 def check_hw_on_start(force=False):
@@ -115,11 +133,9 @@ def get_video_codec(compat=None,force=False) -> str:
         try:
             update_cache=True
             for encoder_suffix in encoders_to_test:
-                if encoder_suffix == 'nvenc':
-                    import torch
-                    if not torch.cuda.is_available():
-                        logger.debug("CUDA 不可用，跳过 nvenc 测试。")
-                        continue
+                if encoder_suffix == 'nvenc' and not _has_nvidia():
+                    logger.debug("No NVIDIA card found, skipping the nvenc test.")
+                    continue
 
                 full_encoder_name = f"{h_prefix}_{encoder_suffix}"
                 if test_encoder_internal(full_encoder_name):

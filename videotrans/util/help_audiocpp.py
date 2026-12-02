@@ -427,4 +427,9 @@ def _run_audiocpp_proc(cmd):
                 proc.kill()
                 proc.communicate()
                 return 0, "", "", True
+            from videotrans.util._task_stop import task_stopped
+            if task_stopped(' '.join(str(c) for c in cmd)):
+                proc.kill()
+                proc.communicate()
+                return 0, "", "", True
 

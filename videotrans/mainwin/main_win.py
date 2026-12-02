@@ -50,6 +50,27 @@ class MainWindow(BindSignalsMixin, LifecycleMixin, QMainWindow, Ui_MainWindow):
         self.startbtn.setText(tr('Checking GPUs...'))
         s.start()
         self._set_default()
+        self.setAcceptDrops(True)  # videos or folders can be dropped on the window
+
+    def _can_drop(self, event):
+        return (event.mimeData().hasUrls() and self.win_action is not None
+                and self.btn_get_video.isEnabled() and not self.btn_get_video.isHidden())
+
+    def dragEnterEvent(self, event):
+        if self._can_drop(event):
+            event.acceptProposedAction()
+
+    def dragMoveEvent(self, event):
+        if self._can_drop(event):
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        if not self._can_drop(event):
+            return
+        paths = [u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()]
+        event.acceptProposedAction()
+        if not self.win_action.add_files(paths):
+            self.statusBar.showMessage(tr('drop_no_media'), 6000)
 
     def _set_default(self):
         self.callback('import recognition ...')
@@ -130,6 +151,14 @@ class MainWindow(BindSignalsMixin, LifecycleMixin, QMainWindow, Ui_MainWindow):
         self.video_autorate.setChecked(bool(params.get('video_autorate', False)))
         self.cover_hardsub.setChecked(bool(params.get('cover_hardsub', False)))
         self.film_mode.setChecked(bool(params.get('film_mode', False)))
+        try:
+            _orig = int(round(float(settings.get('film_original_volume', 0.2)) * 100))
+        except (TypeError, ValueError):
+            _orig = 20
+        self.film_orig_slider.setValue(max(0, min(100, _orig)))
+        self.film_orig_value.setText(f'{self.film_orig_slider.value()}%')
+        for _w in (self.film_orig_label, self.film_orig_slider, self.film_orig_value):
+            _w.setEnabled(self.film_mode.isChecked())
         self.fix_punc.setCurrentIndex(int(params.get('fix_punc', 0)))
         self.recogn2pass.setChecked(bool(params.get('recogn2pass', False)))
         self.only_out_mp4.setChecked(bool(params.get('only_out_mp4', False)))

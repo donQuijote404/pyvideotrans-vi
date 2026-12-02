@@ -175,6 +175,7 @@ class TaskCfgVTT(TaskCfgSTT, TaskCfgTTS, TaskCfgSTS):
     subtitle_type: int = 0  # 软硬字幕嵌入类型 0=不嵌入，1=硬字幕，2=软字幕，3=双硬，4=双软
     cover_hardsub: bool = False  # Find subtitles burned into the source video and blur them while they show
     film_mode: bool = False  # Film dubbing: keep music, a voice per speaker, consistent pronouns, original audio track
+    film_cast_file: str = ''  # Film dubbing: cast file of the series (names, voices, voice prints of characters)
     only_out_mp4: bool = False  # 是否仅仅输出mp4,仅视频翻译使用
     recogn2pass: bool = False  # 对配音音频再次识别
     output_srt: int = 0  # 转录并翻译 模式输出字幕类似，0=单字幕，1=目标语言在线双字幕，2=目标语言在上双字幕

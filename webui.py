@@ -1177,6 +1177,17 @@ def build_ui():
                                 label=tr("Film dubbing"),
                                 value=bool(_user_params.get("film_mode", False)),
                             )
+                        film_orig_volume = gr.Slider(
+                            minimum=0, maximum=100, step=5,
+                            label=tr("Original voices") + " (%)",
+                            info=tr("film_original_volume_notice"),
+                            value=int(round(float(settings.get("film_original_volume", 0.2) or 0) * 100)),
+                        )
+                        film_cast_file = gr.Textbox(
+                            label=tr("Cast file"),
+                            info=tr("film_cast_file_tips"),
+                            value=str(_user_params.get("film_cast_file", "") or ""),
+                        )
                         channel_warning = gr.Markdown("", visible=False)
 
                         start_btn = gr.Button(
@@ -1321,6 +1332,8 @@ def build_ui():
                         cuda_val,
                         cover_hardsub_val=False,
                         film_mode_val=False,
+                        film_cast_val="",
+                        film_orig_val=None,
                         device_val=None,
                 ):
                     print(f"{file_path=}")
@@ -1334,6 +1347,12 @@ def build_ui():
                             cuda_val = False
                         elif str(device_val).startswith(("vulkan", "cuda")):
                             cuda_val = True
+                    if film_orig_val is not None:
+                        try:
+                            _user_settings["film_original_volume"] = round(float(film_orig_val) / 100, 2)
+                            _save_settings(_user_settings)
+                        except (TypeError, ValueError):
+                            pass
                     app_cfg.current_status = "ing"
                     # 清空上次的日志、预览和输出，显示执行中状态
                     yield "", None, [], _BTN_RUNNING
@@ -1418,6 +1437,7 @@ def build_ui():
                             "subtitle_type": subtitle_val,
                             "cover_hardsub": bool(cover_hardsub_val),
                             "film_mode": bool(film_mode_val),
+                            "film_cast_file": str(film_cast_val or "").strip(),
                             "clear_cache": True,
                             "embed_bgm": embed_bgm_val,
                             "loop_backaudio": loop_bgm_val,
@@ -1577,6 +1597,8 @@ def build_ui():
                         cuda_accel,
                         cover_hardsub,
                         film_mode,
+                        film_cast_file,
+                        film_orig_volume,
                     ],
                     outputs=[log_output, video_preview, result_files, start_btn],
                 )

@@ -6,6 +6,32 @@ from videotrans.configure.config import ROOT_DIR, logger
 from videotrans.util._srt_parse import get_subtitle_from_srt
 
 
+from videotrans.util.sub_fonts import FONTS_DIR, FONT_EXTS, resolve_font_name
+
+
+def bundled_fonts(cmd_dir) -> str:
+    """Put the bundled fonts in cmd_dir/fonts for the subtitles filter.
+
+    Returns the value for its fontsdir option, relative to cmd_dir (ffmpeg
+    runs there), or '' when there is nothing to add.  Relative and without
+    a drive letter, it needs no escaping inside the filter graph.
+    """
+    try:
+        fonts = [p for p in FONTS_DIR.iterdir() if p.suffix.lower() in FONT_EXTS]
+        if not fonts or not cmd_dir:
+            return ''
+        dest = Path(cmd_dir) / 'fonts'
+        dest.mkdir(parents=True, exist_ok=True)
+        for p in fonts:
+            target = dest / p.name
+            if not target.exists() or target.stat().st_size != p.stat().st_size:
+                target.write_bytes(p.read_bytes())
+        return 'fonts'
+    except OSError as e:
+        logger.warning(f'[subtitles] bundled fonts not copied: {e}')
+        return ''
+
+
 def apply_ass_position(ass_file: str, at_bottom: bool, margin_ratio: float) -> None:
     """Move every style to the bottom or top edge with the given vertical margin.
 
@@ -49,6 +75,49 @@ def apply_ass_position(ass_file: str, at_bottom: bool, margin_ratio: float) -> N
         f.writelines(out)
 
 
+def apply_ass_center(ass_file: str, y_ratio: float) -> None:
+    """Centre every subtitle on a line at y_ratio of the frame height.
+
+    Each Dialogue gets {\\an5\\pos(x,y)}: the middle of the text block, one
+    line or two, sits on that line, horizontally in the middle of the frame.
+    Used to put new subtitles in the middle of the covered original ones.
+    """
+    try:
+        with open(ass_file, 'r', encoding='utf-8-sig') as f:
+            lines = f.read().splitlines(keepends=True)
+    except OSError as e:
+        logger.warning(f"[apply_ass_center] cannot read {ass_file}: {e}")
+        return
+    play_x, play_y = 384, 288  # libass defaults when the script does not say
+    for line in lines:
+        m = re.match(r'\s*PlayRes([XY])\s*:\s*(\d+)', line)
+        if m and int(m.group(2)):
+            if m.group(1) == 'X':
+                play_x = int(m.group(2))
+            else:
+                play_y = int(m.group(2))
+    tag = f'{{\\an5\\pos({round(play_x / 2)},{round(min(1.0, max(0.0, y_ratio)) * play_y)})}}'
+    fields = None
+    out = []
+    for line in lines:
+        s = line.strip()
+        if s.startswith('[Events]'):
+            fields = None
+        elif s.startswith('Format:') and 'Text' in s:
+            fields = [x.strip() for x in s[len('Format:'):].split(',')]
+        elif s.startswith('Dialogue:') and fields and fields[-1] == 'Text':
+            head, sep, _ = line.partition(':')
+            parts = line[len(head) + 1:].split(',', len(fields) - 1)
+            if len(parts) == len(fields):
+                parts[-1] = tag + parts[-1].lstrip()
+                line = head + ':' + ','.join(parts)
+                if not line.endswith('\n'):
+                    line += '\n'
+        out.append(line)
+    with open(ass_file, 'w', encoding='utf-8', newline='') as f:
+        f.writelines(out)
+
+
 def set_ass_font(srtfile: str, position=None) -> str:
     """
     Convert SRT to ASS with custom styles:
@@ -56,11 +125,15 @@ def set_ass_font(srtfile: str, position=None) -> str:
     - Bottom style for secondary text after '###' marker
     - Remove '###' markers
     position: optional (at_bottom, margin_ratio) to place the subtitles over
-    a covered area, see apply_ass_position.
+    a covered area, see apply_ass_position; or ('center', y_ratio) to centre
+    them on that line, see apply_ass_center.
     """
     ass_file_path = _set_ass_font(srtfile)
     if position and os.path.exists(ass_file_path) and ass_file_path.endswith('.ass'):
-        apply_ass_position(ass_file_path, *position)
+        if position[0] == 'center':
+            apply_ass_center(ass_file_path, position[1])
+        else:
+            apply_ass_position(ass_file_path, *position)
     return ass_file_path
 
 
@@ -84,15 +157,24 @@ def _set_ass_font(srtfile: str) -> str:
 
     JSON_FILE = f'{ROOT_DIR}/videotrans/ass.json'
     if not os.path.exists(JSON_FILE):
-        logger.debug(f"[set_ass_font] 未修改硬字幕样式，跳过样式替换")
-        return ass_file_path
-
-    try:
-        with open(JSON_FILE, 'r', encoding='utf-8-sig') as f:
-            style = json.load(f)
-    except Exception as e:
-        logger.exception(f"[set_ass_font] 错误：无法读取或解析 JSON 文件 {JSON_FILE}: {e}", exc_info=True)
-        return ass_file_path
+        # No style saved by the user: use the app's default style (bundled
+        # Vietnamese font, readable outline) instead of ffmpeg's plain Arial.
+        from videotrans.configure.constants import DEFAULT_STYLE
+        style = dict(DEFAULT_STYLE)
+    else:
+        try:
+            with open(JSON_FILE, 'r', encoding='utf-8-sig') as f:
+                style = json.load(f)
+        except Exception as e:
+            logger.exception(f"[set_ass_font] 错误：无法读取或解析 JSON 文件 {JSON_FILE}: {e}", exc_info=True)
+            return ass_file_path
+        from videotrans.configure.constants import upgrade_default_style
+        style = upgrade_default_style(style)
+    # fonts of videotrans/styles/fonts are found by the name inside the file
+    style = dict(style)
+    for _k in ('Fontname', 'Bottom_Fontname'):
+        if style.get(_k):
+            style[_k] = resolve_font_name(style[_k])
 
     default_style = (
         f"Style: {style.get('Name', 'Default')},"

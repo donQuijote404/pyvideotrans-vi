@@ -14,7 +14,15 @@ class PrepareMixin:
         _st=time.time()
         if self._exit(): return
         self.signal(text=tr("Hold on a monment..."))
+        resumed = Path(self.cfg.cache_folder).is_dir()
         Path(self.cfg.cache_folder).mkdir(parents=True, exist_ok=True)
+        from videotrans.task import _resume
+        _resume.touch(self.cfg.cache_folder)
+        # Files of an earlier run of this video: keep the complete ones, redo the rest
+        kept = _resume.drop_unfinished([getattr(self.cfg, k, None) for k in ('novoice_mp4', 'source_wav', 'vocal', 'instrument')]
+                                       + [f"{self.cfg.cache_folder}/remove_noise.wav"])
+        if resumed:
+            self._signal_resume(kept)
         Path(self.cfg.target_dir).mkdir(parents=True, exist_ok=True)
 
         self._unlink_size0([self.cfg.source_sub, self.cfg.target_sub, self.cfg.targetdir_mp4])
@@ -36,18 +44,21 @@ class PrepareMixin:
             self.is_copy_video = True
 
         raw_vocal = f"{self.cfg.target_dir}/vocal.wav"
-        if vail_file(raw_vocal):
+        if vail_file(raw_vocal) and not _resume.is_done(self.cfg.vocal):
             shutil.copy2(raw_vocal, os.path.normpath(self.cfg.vocal))
 
         raw_instrument = f"{self.cfg.target_dir}/instrument.wav"
-        if vail_file(raw_instrument):
+        if vail_file(raw_instrument) and not _resume.is_done(self.cfg.instrument):
             shutil.copy2(raw_instrument, os.path.normpath(self.cfg.instrument))
 
         if not self.is_audio_trans and self.cfg.app_mode != 'tiqu':
-            app_cfg.queue_novice[self.uuid] = 'ing'
-            if not self.is_copy_video:
-                self.signal(text=tr("Video needs transcoded and take a long time.."))
-            run_in_threadpool(self._split_novoice_byraw)
+            if _resume.is_done(getattr(self.cfg, 'novoice_mp4', None) or ''):
+                app_cfg.queue_novice[self.uuid] = 'end'
+            else:
+                app_cfg.queue_novice[self.uuid] = 'ing'
+                if not self.is_copy_video:
+                    self.signal(text=tr("Video needs transcoded and take a long time.."))
+                run_in_threadpool(self._split_novoice_and_mark)
         else:
             app_cfg.queue_novice[self.uuid] = 'end'
 
@@ -138,8 +149,32 @@ class PrepareMixin:
             # 不再进行降噪
             self.cfg.remove_noise=False
         
+        # Everything above ran to the end: a rerun can reuse these files
+        for f in (getattr(self.cfg, k, None) for k in ('source_wav', 'vocal', 'instrument')):
+            if f and vail_file(f) and not _resume.is_done(f):
+                _resume.mark_done(f)
         self.signal(text=tr('endfenliyinpin'))
         logger.debug(f'[预处理阶段结束耗时]:{time.time()-_st}s')
+
+    def _signal_resume(self, kept) -> None:
+        """Tell the user what an earlier run of this video left that will be reused."""
+        parts = []
+        names = {Path(p).name: label for p, label in ((getattr(self.cfg, 'novoice_mp4', None), tr('resume_video')),
+                                                       (getattr(self.cfg, 'vocal', None), tr('resume_separation'))) if p}
+        parts += [names[k] for k in kept if k in names]
+        if vail_file(getattr(self.cfg, 'source_sub', None)):
+            parts.append(tr('resume_recognition'))
+        if vail_file(getattr(self.cfg, 'target_sub', None)):
+            parts.append(tr('resume_translation'))
+        if parts:
+            self.signal(text=tr('resume_from_last', ', '.join(parts)))
+            logger.debug(f'[resume] {self.cfg.cache_folder}: {parts}')
+
+    def _split_novoice_and_mark(self):
+        self._split_novoice_byraw()
+        if app_cfg.queue_novice.get(self.uuid) == 'end' and vail_file(self.cfg.novoice_mp4):
+            from videotrans.task._resume import mark_done
+            mark_done(self.cfg.novoice_mp4)
 
     def _split_novoice_byraw(self):
         import os

@@ -97,11 +97,13 @@ def openwin():
                         # 硬字幕
                         assfile = set_ass_font(srtfile)
                         cmd_dir = os.path.dirname(assfile)
+                        from videotrans.util._srt_ass import bundled_fonts
+                        _fonts = bundled_fonts(cmd_dir)
                         cmd += [
                             '-c:v',
                             'libx265',
                             '-vf',
-                            f"subtitles=filename='{os.path.basename(assfile)}'",
+                            f"subtitles=filename='{os.path.basename(assfile)}'" + (f":fontsdir='{_fonts}'" if _fonts else ''),
                             '-crf',
                             f'{settings.get("crf",26)}',
                             '-preset',

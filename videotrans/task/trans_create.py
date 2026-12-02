@@ -68,8 +68,14 @@ class TransCreate(
         super().__post_init__()
         self._apply_film_mode()
         if not self.cfg.cache_folder:
-            self.cfg.cache_folder = f"{config.TEMP_DIR}/{self.uuid}"
-        if self.cfg.clear_cache:
+            # Kept across restarts so a stopped or crashed task can continue (see _resume.py)
+            from videotrans.task._resume import task_folder
+            self.cfg.cache_folder = task_folder(self.uuid) if self.uuid else f"{config.TEMP_DIR}/{self.uuid}"
+        from videotrans.task._resume import is_unfinished
+        if self.cfg.clear_cache and settings.get('resume_unfinished', True) and is_unfinished(self.cfg.cache_folder):
+            # "Delete generated" clears the results of a finished run; an unfinished one is continued
+            logger.debug(f'[resume] {self.cfg.cache_folder} is unfinished, continuing instead of clearing')
+        elif self.cfg.clear_cache:
             if self.cfg.target_dir and Path(self.cfg.target_dir).is_dir():
                 shutil.rmtree(self.cfg.target_dir, ignore_errors=True)
             if self.cfg.cache_folder and Path(self.cfg.cache_folder).is_dir():

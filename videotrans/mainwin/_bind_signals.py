@@ -18,6 +18,9 @@ class BindSignalsMixin:
         self.voice_autorate.toggled.connect(self.win_action.check_voice_autorate)
         self.video_autorate.toggled.connect(self.win_action.check_video_autorate)
         self.film_mode.toggled.connect(self.win_action.check_film_mode)
+        self.film_cast_btn.clicked.connect(self.win_action.open_film_cast)
+        self.film_orig_slider.valueChanged.connect(self.win_action.film_orig_changed)
+        self.film_orig_slider.sliderReleased.connect(self.win_action.film_orig_save)
         self.tts_type.currentIndexChanged.connect(self.win_action.tts_type_change)
         self.tts_model.currentTextChanged.connect(self.win_action.set_tts_language_tips)
 
@@ -42,6 +45,7 @@ class BindSignalsMixin:
         self.action_biaozhun.triggered.connect(self.win_action.set_biaozhun)
         self.action_tiquzimu.triggered.connect(self.win_action.set_tiquzimu)
         self.set_ass.clicked.connect(lambda: get_win('set_ass'))
+        self.sub_style_btn.clicked.connect(lambda: get_win('set_ass'))
         self.import_subtitle.clicked.connect(lambda: self.win_action.import_srtfile('spoken'))
         self.import_subtitle_target.clicked.connect(lambda: self.win_action.import_srtfile('target'))
 

@@ -35,18 +35,40 @@ class Ui_MainWindow(object):
 
         self.splitter.setMinimumWidth(600)
 
-        self.layoutWidget = QtWidgets.QWidget(self.splitter)
+        # The settings scroll instead of being squeezed on a low screen
+        from videotrans.ui._sections_vi import LEFT_SCROLL_CSS
+        # left side: the settings (scrolling) above the start button and the task list,
+        # in a vertical splitter so the start button never scrolls out of sight
+        self.left_panel = QtWidgets.QWidget(self.splitter)
+        self.left_panel.setObjectName("left_panel")
+        self.left_panel.setStyleSheet(LEFT_SCROLL_CSS)
+        _left_panel_layout = QtWidgets.QVBoxLayout(self.left_panel)
+        _left_panel_layout.setContentsMargins(0, 0, 0, 0)
+        self.left_split = QtWidgets.QSplitter(QtCore.Qt.Vertical, self.left_panel)
+        self.left_split.setChildrenCollapsible(False)
+        _left_panel_layout.addWidget(self.left_split)
+        self.left_scroll = QtWidgets.QScrollArea(self.left_split)
+        self.left_scroll.setObjectName("left_scroll")
+        self.left_scroll.setWidgetResizable(True)
+        self.left_scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
+        self.left_scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        self.layoutWidget = QtWidgets.QWidget()
+        self.left_scroll.setWidget(self.layoutWidget)
         self.layoutWidget.setObjectName("layoutWidget")
         self.verticalLayout_3 = QtWidgets.QVBoxLayout(self.layoutWidget)
         self.verticalLayout_3.setContentsMargins(0, 0, 3, 0)
         self.verticalLayout_3.setObjectName("verticalLayout_3")
         self.verticalLayout_3.setSpacing(8)
 
-        self.verticalLayout_3.addLayout(_create_file_row(self, self.layoutWidget))
-        self.verticalLayout_3.addLayout(_create_asr_row(self, self.layoutWidget))
-        self.verticalLayout_3.addLayout(_create_translation_row(self, self.layoutWidget))
-        self.verticalLayout_3.addLayout(_create_tts_row(self, self.layoutWidget))
-        self.verticalLayout_3.addLayout(_create_alignment_row(self, self.layoutWidget))
+        # Vietnamese build: the rows are regrouped into numbered sections
+        from videotrans.ui._sections_vi import build_sections
+        build_sections(self, self.layoutWidget, [
+            _create_file_row(self, self.layoutWidget),
+            _create_asr_row(self, self.layoutWidget),
+            _create_translation_row(self, self.layoutWidget),
+            _create_tts_row(self, self.layoutWidget),
+            _create_alignment_row(self, self.layoutWidget),
+        ], self.verticalLayout_3)
 
         self.bgm_layout = QtWidgets.QHBoxLayout()
         self.bgm_layout.setObjectName("bgm_layout")
@@ -174,15 +196,18 @@ class Ui_MainWindow(object):
         self.adv_layout_outer.addLayout(self.bgm_layout)
         self.verticalLayout_3.addWidget(self.advcontainer)
         self.advcontainer.setVisible(False)
+        from videotrans.ui._sections_vi import arrange_more_settings
+        arrange_more_settings(self)
 
-        self.show_tips = QtWidgets.QLabel(self.layoutWidget)
+        from videotrans.ui._sections_vi import AutoHideLabel
+        self.show_tips = AutoHideLabel(self.layoutWidget)
         self.show_tips.setWordWrap(True)
         self.show_tips.setText(
             tr("Customize each configuration to batch video translation. When selecting a single video, you can pause to edit subtitles during processing."))
         self.show_tips.setStyleSheet(
             """background-color:transparent;border-color:transparent;color:#aaaaaa;text-align:left""")
         self.show_tips.setObjectName("show_tips")
-        self.output_dir = QtWidgets.QLabel(self.layoutWidget)
+        self.output_dir = AutoHideLabel(self.layoutWidget)
         self.output_dir.setWordWrap(True)
         self.output_dir.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.output_dir.setStyleSheet(
@@ -213,9 +238,14 @@ class Ui_MainWindow(object):
         self.horizontalLayout_3.addWidget(self.startbtn)
         self.horizontalLayout_3.addWidget(self.retrybtn)
         self.horizontalLayout_3.addStretch(1)
-        self.verticalLayout_3.addLayout(self.horizontalLayout_3)
-
-        self.verticalLayout_3.addWidget(self.output_dir)
+        self.verticalLayout_3.addStretch(1)
+        self.task_panel = QtWidgets.QWidget(self.left_split)
+        self.task_panel.setObjectName("task_panel")
+        _task_layout = QtWidgets.QVBoxLayout(self.task_panel)
+        _task_layout.setContentsMargins(0, 6, 3, 0)
+        _task_layout.setSpacing(6)
+        _task_layout.addLayout(self.horizontalLayout_3)
+        _task_layout.addWidget(self.output_dir)
 
         self.scroll_area = QtWidgets.QScrollArea(self.layoutWidget)
         self.scroll_area.setStyleSheet("border-color:#32414B")
@@ -232,7 +262,10 @@ class Ui_MainWindow(object):
         self.processlayout = QtWidgets.QVBoxLayout(viewport)
         self.processlayout.setAlignment(QtCore.Qt.AlignmentFlag.AlignTop)
 
-        self.verticalLayout_3.addWidget(self.scroll_area)
+        self.scroll_area.setMinimumHeight(110)
+        _task_layout.addWidget(self.scroll_area, 1)
+        self.left_split.setStretchFactor(0, 3)
+        self.left_split.setStretchFactor(1, 1)
         self.verticalLayoutWidget = QtWidgets.QWidget(self.splitter)
         self.verticalLayoutWidget.setObjectName("verticalLayoutWidget")
 
@@ -269,6 +302,8 @@ class Ui_MainWindow(object):
         self.subtitle_layout.addLayout(import_srt_layout)
 
 
+        self.splitter.setStretchFactor(0, 3)
+        self.splitter.setStretchFactor(1, 1)
         self.horizontalLayout_7.addWidget(self.splitter)
         MainWindow.setCentralWidget(self.centralwidget)
 
@@ -277,6 +312,10 @@ class Ui_MainWindow(object):
         MainWindow.setStatusBar(self.statusBar)
 
         _setup_actions_and_menus(self, MainWindow)
+        from videotrans.ui._sections_vi import style_side_bar, style_start_button, style_right_panel
+        style_side_bar(self)
+        style_start_button(self)
+        style_right_panel(self)
 
 
         self._set_Ui_Text()
@@ -333,6 +372,11 @@ class Ui_MainWindow(object):
         self.cover_hardsub.setText(tr("Cover original subtitles"))
         self.film_mode.setText(tr("Film dubbing"))
         self.film_mode.setToolTip(tr("film_mode_tips"))
+        self.film_cast_btn.setText(tr("Characters..."))
+        self.film_cast_btn.setToolTip(tr("film_cast_btn_tips"))
+        self.film_orig_label.setText(tr("Original voices"))
+        for _w in (self.film_orig_label, self.film_orig_slider, self.film_orig_value):
+            _w.setToolTip(tr("film_original_volume_notice"))
         self.cover_hardsub.setToolTip(tr("cover_hardsub_tips"))
 
         self.label_6.setText(tr("Dubbing speed"))

@@ -201,3 +201,76 @@ def test_detect_on_generated_video(tmp_path):
     (a, b), (c, d) = region.intervals
     assert a <= 1.0 and 3.0 <= b < 4.5
     assert 3.5 < c <= 5.0 and 7.0 <= d < 8.5
+
+
+
+# --- one box per subtitle ---------------------------------------------------
+def _seq_frames(spec, fps=4):
+    """spec: list of (seconds, box or None)."""
+    out = []
+    for secs, box in spec:
+        out += [[box] if box else [] for _ in range(int(secs * fps))]
+    return out
+
+
+def test_segments_split_when_the_text_changes():
+    narrow, wide = (280, 300, 360, 320), (120, 300, 520, 320)
+    frames = _seq_frames([(1, None), (2, narrow), (2, wide), (1, None), (2, wide)])
+    segs = hc.build_segments(frames, 4.0, 20)
+    assert len(segs) == 3
+    (a0, b0, e0), (a1, b1, e1), (a2, b2, e2) = segs
+    assert e0[2] - e0[0] < 120 and e1[2] - e1[0] >= 400  # tight box for the short line
+    assert b0 == a1 and 2.7 <= a1 <= 3.0                    # cut where the text changed
+    assert b1 <= a2                                         # no overlap
+    assert a0 < 1.0 and b2 >= 7.75
+
+
+def test_segments_ignore_detector_jitter():
+    a, b = (200, 300, 400, 320), (205, 302, 396, 321)
+    frames = _seq_frames([(1, a), (1, b), (1, a)])
+    assert len(hc.build_segments(frames, 4.0, 20)) == 1
+
+
+def test_region_and_sendcmd_with_boxes():
+    band = dict(y1=300, y2=320, x1=120, x2=520, line_h=20)
+    segs = [(0.5, 3.0, (280, 300, 360, 320)), (3.0, 5.0, (120, 300, 520, 320))]
+    r = hc.make_region(band, 640, 360, [], segs)
+    assert len(r.boxes) == 2 and r.intervals == [(0.5, 3.0), (3.0, 5.0)]
+    assert r.boxes[0][4] < r.boxes[1][4] and r.w == r.boxes[1][4]
+    assert hc.CoverRegion.from_dict(r.to_dict()) == r
+    blur = hc.sendcmd_script(r.intervals, 'blur', r)
+    first = blur.splitlines()[0]
+    assert first.startswith('0.500-3.000') and f'{hc.MASK_FILTER_NAME} w {r.boxes[0][4]}' in first
+    assert f'{hc.MASK_FILTER_NAME} x {r.boxes[0][2] - r.x}' in first
+    box = hc.sendcmd_script(r.intervals, 'box', r)
+    assert f'{hc.BOX_FILTER_NAME} x {r.boxes[0][2]}' in box.splitlines()[0]
+    # results saved by the old version have no boxes and still load
+    old = r.to_dict()
+    old.pop('boxes')
+    assert hc.CoverRegion.from_dict(old).boxes == []
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize('mode', ['blur', 'box'])
+def test_cover_follows_each_subtitle(tmp_path, mode):
+    # a white frame with black "text": narrow 0-2 s, wide 2-4 s
+    draw = ("drawbox=x=140:y=140:w=40:h=12:color=black:t=fill:enable='lt(t,2)',"
+            "drawbox=x=60:y=140:w=200:h=12:color=black:t=fill:enable='gte(t,2)'")
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=white:s=320x180:r=10:d=4',
+                    '-vf', draw, '-c:v', 'libx264', '-pix_fmt', 'yuv444p', '-qp', '0', 'in.mp4'],
+                   cwd=tmp_path, check=True)
+    band = dict(y1=140, y2=152, x1=60, x2=260, line_h=12)
+    r = hc.make_region(band, 320, 180, [], [(0.0, 2.0, (140, 140, 180, 152)), (2.0, 4.0, (60, 140, 260, 152))])
+    (tmp_path / 'c.cmd').write_text(hc.sendcmd_script(r.intervals, mode, r), encoding='utf-8')
+    chain = hc.filter_chain(r, 'c.cmd', mode)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', 'in.mp4', '-filter_complex', f'[0:v]{chain}[v]',
+                    '-map', '[v]', '-c:v', 'libx264', '-pix_fmt', 'yuv444p', '-qp', '0', 'out.mp4'],
+                   cwd=tmp_path, check=True)
+    video = str(tmp_path / 'out.mp4')
+    assert min(_pixel(video, 1.0, 70, 146)) > 220   # left part of the wide box stays clean during the short line
+    if mode == 'blur':
+        assert min(_pixel(video, 1.0, 160, 146)) > 60  # the short line is blurred, not black any more
+        assert min(_pixel(video, 3.0, 80, 146)) > 60   # then the wide one
+    else:
+        assert max(_pixel(video, 1.0, 160, 146)) < 30
+        assert max(_pixel(video, 3.0, 80, 146)) < 30

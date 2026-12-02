@@ -138,6 +138,8 @@ TEXT_DB: Dict[str, Dict[str, str]] = {
     "help_subtitle_type":  {"zh": "字幕类型 (0=无, 1=硬, 2=软, 3=硬双, 4=软双)", "en": "Subtitle type (0=None, 1=Hard, 2=Soft, 3=Hard Dual, 4=Soft Dual)"},
     "help_cover_hardsub":  {"zh": "检测并模糊原视频中的硬字幕，新硬字幕放在同一位置", "en": "Find subtitles burned into the source video and blur them; new hard subtitles go on the same spot"},
     "help_film_mode":      {"zh": "电影配音：保留背景音，按说话人自动分配男女声，LLM 翻译保持称呼一致，保留原声音轨", "en": "Film dubbing: keep music, a voice per speaker by gender, consistent pronouns in LLM translation, original audio as a 2nd track"},
+    "help_film_cast_file": {"zh": "电影配音：剧集角色表文件 (JSON)，各集共用角色名称和音色", "en": "Film dubbing: cast file (JSON) of the series, so episodes share character names and voices"},
+    "help_film_original_volume": {"zh": "电影配音：配音下保留的原声音量 0-1（0 为去除，默认取设置值 0.2）", "en": "Film dubbing: volume of the original voices kept under the dub, 0-1 (0 removes them; default: the setting, 0.2)"},
     "help_clear_cache":    {"zh": "完成后清理缓存 (默认)", "en": "Clear cache after finish (default)"},
     "help_no_clear_cache": {"zh": "不清理缓存", "en": "Do not clear cache"},
 
@@ -224,6 +226,8 @@ _TEXT_DB_VI: Dict[str, str] = {
     "help_subtitle_type": "Loại phụ đề (0=không, 1=cứng, 2=mềm, 3=cứng song ngữ, 4=mềm song ngữ)",
     "help_cover_hardsub": "Dò và làm mờ phụ đề có sẵn trong video gốc; phụ đề cứng mới được đặt đè lên đúng chỗ đó",
     "help_film_mode": "Lồng tiếng phim: giữ nhạc nền, tự gán giọng nam/nữ cho từng nhân vật, dịch LLM giữ xưng hô nhất quán, giữ tiếng gốc làm track thứ hai",
+    "help_film_cast_file": "Lồng tiếng phim: file bảng nhân vật (JSON) của bộ phim, để các tập dùng chung tên và giọng nhân vật",
+    "help_film_original_volume": "Lồng tiếng phim: âm lượng giọng gốc giữ lại dưới lồng tiếng, 0-1 (0 là bỏ hẳn; mặc định lấy theo cài đặt, 0.2)",
     "help_clear_cache": "Xóa bộ nhớ đệm sau khi xong (mặc định)",
     "help_no_clear_cache": "Không xóa bộ nhớ đệm",
     "err_missing_task": "Thiếu tham số --task, chọn một trong: stt, tts, sts, vtv\nDùng --help để xem hướng dẫn",
@@ -289,9 +293,23 @@ def _selftest_text_detector() -> list:
         img = Image.new("RGB", (640, 200), (40, 60, 90))
         ImageDraw.Draw(img).text((60, 70), "SELFTEST 12345", fill=(255, 255, 255),
                                  font=ImageFont.load_default(size=48))
-        boxes = hc.TextDetector(model).detect(np.asarray(img))
-        print(f"text detector: {len(boxes)} box(es) found on the test image")
-        return [] if boxes else [(name, "no text found on the test image")]
+        import onnxruntime as ort
+        providers = ort.get_available_providers()
+        det = hc.TextDetector(model)
+        boxes = det.detect(np.asarray(img))
+        print(f"text detector: {len(boxes)} box(es) found on the test image; onnxruntime {ort.__version__} "
+              f"{providers}, running on {'the GPU' if det.gpu else 'the CPU'}")
+        if not boxes:
+            return [(name, "no text found on the test image")]
+        try:
+            import torch
+            cuda_build = bool(torch.version.cuda)
+        except Exception:
+            cuda_build = False
+        if cuda_build and "CUDAExecutionProvider" not in providers:
+            # the GPU build should run the detector on the card (onnxruntime-gpu)
+            return [(name, "GPU build without the CUDA provider of onnxruntime")]
+        return []
     except BaseException as e:  # noqa: BLE001
         return [(name, f"{type(e).__name__}: {e}")]
 
@@ -534,6 +552,8 @@ def build_parser() -> argparse.ArgumentParser:
     vtv_group.add_argument('--subtitle_type', type=int, default=1, help=tr("help_subtitle_type"))
     vtv_group.add_argument('--cover_hardsub', action='store_true', help=tr("help_cover_hardsub"))
     vtv_group.add_argument('--film_mode', action='store_true', help=tr("help_film_mode"))
+    vtv_group.add_argument('--film_cast_file', type=str, default='', help=tr("help_film_cast_file"))
+    vtv_group.add_argument('--film_original_volume', type=float, default=None, help=tr("help_film_original_volume"))
     vtv_group.add_argument('--clear_cache', action='store_true', default=True, help=tr("help_clear_cache"))
     vtv_group.add_argument('--no-clear-cache', dest='clear_cache', action='store_false', help=tr("help_no_clear_cache"))
 
@@ -650,8 +670,19 @@ def build_vtv_params(args: argparse.Namespace) -> dict:
         "subtitle_type": args.subtitle_type,
         "cover_hardsub": args.cover_hardsub,
         "film_mode": args.film_mode,
+        "film_cast_file": args.film_cast_file,
         "clear_cache": args.clear_cache,
+        **_film_volume(args),
     }
+
+
+def _film_volume(args: argparse.Namespace) -> dict:
+    """--film_original_volume is a setting (cfg.json); it applies to this run only."""
+    vol = getattr(args, 'film_original_volume', None)
+    if vol is not None:
+        from videotrans.configure.config import settings
+        settings['film_original_volume'] = max(0.0, min(1.0, float(vol)))
+    return {}
 
 
 # ---------------------------------------------------------------------------

@@ -236,6 +236,20 @@ class BaseCon:
                 # logger.warning(f'读取进程间临时文件出错，可能已清理，可忽略:{logs_file}')
             time.sleep(1)
 
+    @staticmethod
+    def _kill_job(pid_file):
+        """Kill the pool worker running a stopped task's model job; the pool starts a new one."""
+        try:
+            pid = int(Path(pid_file).read_text(encoding='utf-8').strip())
+        except (OSError, ValueError):
+            # Still queued: tell the job to skip itself when a worker picks it up
+            Path(f'{pid_file}.cancel').touch()
+            logger.debug(f'stop: job not started yet, cancelled ({pid_file})')
+            return
+        from videotrans.util._task_stop import kill_tree
+        logger.debug(f'stop: killing model job pid={pid}')
+        kill_tree(pid)
+
     # 使用新进程执行任务
     def _new_process(self, callback=None, title="",  kwargs=None):
         _st = time.time()
@@ -257,6 +271,9 @@ class BaseCon:
                 kwargs['device_name'] = "cpu"
 
             logger.debug(f'新进程任务 参数:{kwargs=}')
+            # The worker writes its pid here so Stop can kill exactly this job
+            pid_file = f'{logs_file}.pid'
+            kwargs['_pid_file'] = pid_file
             future = GlobalProcessManager.submit_task_cpu(
                 callback,
                 **kwargs
@@ -269,6 +286,10 @@ class BaseCon:
             while not future.done():
                 if app_cfg.exit_soft:
                     return None
+                if self._exit():
+                    self._kill_job(pid_file)
+                    from .excepts import StopTask
+                    raise StopTask('stopped')
                 # faster-whisper 在工作完成后退出时，偶发可能静默崩溃，主进程无法捕获，导致永久等待
                 # 在退出前预先将识别结果保存到 subtitle_srt 文件中，再返回，此处通过检测文件存在确保崩溃后仍能继续运行
                 if kwargs.get('subtitle_srt') and Path(kwargs.get('subtitle_srt')).exists():
@@ -287,6 +308,10 @@ class BaseCon:
             return data
         except SttTimeoutError:
             raise
+        except VideoTransError as e:
+            if not self._exit():
+                logger.exception(f'{title},{e}', exc_info=True)
+            raise
         except BrokenProcessPool as e:
             _model = ''
             if kwargs.get('model_name'):
@@ -302,5 +327,6 @@ class BaseCon:
                 logger.debug(f'[新进程任务 结束:{title=}]，耗时{time.time()-_st}s')
                 if logs_file:
                     Path(logs_file).unlink(missing_ok=True)
+                    Path(f'{logs_file}.pid').unlink(missing_ok=True)
             except OSError:
                 pass

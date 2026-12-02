@@ -5,6 +5,9 @@
 
 视频慢速 + 音频加速，单选或全选，进行同步处理
 
+ - 2026-12 (vi): 视频慢速不再裁切并重新编码每个片段。这里只计算时间轴 (video_speed.json)，
+   最终合成视频时用一个分段 setpts 表达式一次编码完成，每段时长精确等于目标时长，见 videotrans/util/video_speed.py
+
  - 因 【视频慢速】处理无法精确到ms，每个片段会存在 几十ms到几百ms 的误差，随着视频时长增长，误差越来越大，为弥补该误差，先执行【视频慢速】处理，再根据真实视频片段时长，执行配音变速处理，当使用 pyrubberband 扩展处理音频时，误差最终可消除为0
 
 - 若同时选中【音频加速】，实际视频和音频变速幅度均为约一半[特例：先判断单独音频加速倍数是否小于1.2，若是，则跳过视频慢速]
@@ -46,115 +49,7 @@ from videotrans.util import tools
 from concurrent.futures import ProcessPoolExecutor
 
 
-def _cut_video_get_duration(task, novoice_mp4_original, preset, crf, fps_mode)->dict:
-    """
-    裁切视频片段，并根据需要进行慢速（PTS）处理。
-    Args:
-        task:  {"start":   # 需截取的开始时间点
-                "end":   # 需截取的结束时间点
-                "target_time":  # 视频变速后需达到的目标时长
-                "tts_index": 字幕序号
-            }
-        novoice_mp4_original:  用于截取片段的原始视频
-        preset: 预设
-        crf: crf值
-        fps_mode: 帧率模式
-
-    Returns:
-
-    """
-    # 变速后实际时长 ms
-    task['actual_duration'] = 0
-
-    # 强制使用绝对路径
-    input_video_path = Path(novoice_mp4_original).resolve().as_posix()
-
-    # 需要裁切的原始片段起始
-    source_duration_ms = task['end'] - task['start']
-    if source_duration_ms <= 0:
-        logger.error(f"[Video-Cut] 片段{task.get('tts_index')} 原始时长<=0: {task=}，跳过处理")
-        return task
-    source_duration_s = source_duration_ms / 1000.0
-
-    # 目标时长 ms
-    target_duration_ms = task.get('target_time', source_duration_ms)
-    ss_time = tools.ms_to_time_string(ms=task['start'], sepflag='.')
-
-    # PTS 系数
-    pts_factor = target_duration_ms / source_duration_ms #task.get('pts', 1.0)
-
-    flag = f'[Video-Cut] 字幕{task.get("tts_index")}: 裁切时长={source_duration_ms}ms,  PTS={pts_factor}, 变速目标时长={target_duration_ms}ms'
-
-    # 主命令构建
-    cmd = [
-        '-y',
-        '-ss', ss_time,
-        '-t', f'{source_duration_s:.6f}',
-        '-i', input_video_path,  # 使用绝对路径
-        '-an',
-        '-c:v', 'libx264',
-        '-g', '1',
-        '-preset', preset,
-        '-crf', crf,
-        '-pix_fmt', 'yuv420p',
-        '-vf',f"setpts={pts_factor}*PTS"
-    ]
-
-    cmd.extend(fps_mode)
-    cmd.append(os.path.basename(task['filename']))
-    # 获取工作目录（用于存放临时文件）
-    work_dir = Path(task['filename']).parent.as_posix()
-    try:
-        # 执行 FFmpeg
-        tools.runffmpeg(cmd, force_cpu=True, cmd_dir=work_dir)
-        file_path = Path(task['filename'])
-        # 检查是否成功，如果失败则执行兜底逻辑
-        if not file_path.exists() or file_path.stat().st_size < 1024:
-            logger.error(f"{flag} 变速生成失败或文件无效，尝试无变速剪切兜底:{task=}...")
-
-            # 【修正】兜底命令也必须包含 fps_mode 和 setpts=PTS 以保证拼接兼容性
-            cmd_backup = [
-                             '-y',
-                             '-ss', ss_time,
-                             '-t', f'{source_duration_s:.6f}',  # 兜底使用原始时长
-                             '-i', input_video_path,
-                             '-an',
-                             '-c:v', 'libx264',
-                             '-g', '1',
-                             '-preset', preset,
-                             '-crf', crf,
-                             '-pix_fmt', 'yuv420p',
-                             '-vf', 'setpts=PTS',  # 显式添加
-                         ] + fps_mode
-
-            cmd_backup.append(os.path.basename(task['filename']))
-            tools.runffmpeg(cmd_backup, force_cpu=True, cmd_dir=work_dir)
-
-        # 再次检查
-        if file_path.exists() and file_path.stat().st_size >= 1024:
-            try:
-                real_time = tools.get_video_duration(task["filename"])
-            except Exception as e:
-                logger.error(f"{flag} 获取视频片段时长失败，对齐可能偏差: {e}")
-                real_time = source_duration_ms
-
-            task['actual_duration'] = real_time
-            logger.debug(f"{flag}, 变速后实际时长: {real_time}ms, 实际时长-目标时长={real_time - target_duration_ms}ms")
-        else:
-            task['actual_duration'] = 0
-            logger.error(f"{flag} 最终生成失败。")
-    except Exception as e:
-        logger.error(f"{flag} 处理异常: {e}")
-        try:
-            if Path(task['filename']).exists():
-                Path(task['filename']).unlink()
-        except OSError:
-            pass
-
-    return task
-
-
-def _change_speed_rubberband(input_path, target_duration,idx=0)->bool:
+def _change_speed_rubberband(input_path, target_duration,idx=0, allow_slow=False)->bool:
     """
 
     Args:
@@ -175,7 +70,7 @@ def _change_speed_rubberband(input_path, target_duration,idx=0)->bool:
 
         if target_duration <= 0: target_duration = 1
 
-        if target_duration >= current_duration:
+        if target_duration == current_duration or (target_duration > current_duration and not allow_slow):
             return False
 
         time_stretch_rate = current_duration / target_duration
@@ -200,7 +95,7 @@ def _change_speed_rubberband(input_path, target_duration,idx=0)->bool:
     return True
 
 
-def _precise_speed_up_audio(input_path=None, target_duration=None,idx=0)->bool:
+def _precise_speed_up_audio(input_path=None, target_duration=None,idx=0, allow_slow=True)->bool:
     """
 
     Args:
@@ -270,7 +165,8 @@ class SpeedRate:
                  target_audio=None,
                  cache_folder=None,
                  remove_silent_mid=False,
-                 align_sub_audio=True
+                 align_sub_audio=True,
+                 fit_short=False
                  ):
         """
 
@@ -293,6 +189,14 @@ class SpeedRate:
         """
         self.align_sub_audio = align_sub_audio
         self.remove_silent_mid = remove_silent_mid
+        # Film dubbing: a dubbed line much shorter than the original speech is
+        # slowed down (not below min_audio_speed_rate) so it lasts as long as
+        # the character speaks, instead of ending early.
+        self.fit_short = fit_short
+        try:
+            self.min_audio_speed_rate = min(1.0, max(0.5, float(settings.get('film_min_speed_rate', 0.8))))
+        except (TypeError, ValueError):
+            self.min_audio_speed_rate = 0.8
         # 原始视频时长 ms
         self.raw_total_time = raw_total_time if raw_total_time is not None else 0
         self.queue_tts = queue_tts
@@ -311,13 +215,6 @@ class SpeedRate:
             f'{config.TEMP_DIR}/{str(uuid if uuid else time.time())}').as_posix()
         Path(self.cache_folder).mkdir(parents=True, exist_ok=True)
 
-        # 默认动态帧率
-        self.fps_mode = ["-fps_mode", "vfr"]
-        ## 是否使用固定帧率        
-        if settings.get('fps_mode') == 'cfr':
-            video_fps = tools.get_video_info(novoice_mp4, video_fps=True) if novoice_mp4 and Path(
-                novoice_mp4).exists() else 30
-            self.fps_mode = ["-r", f"{video_fps}", "-fps_mode", "cfr"]
         # 输出变速后的音频
         self.target_audio = target_audio
         # 超过 50 和 10 会发生致命错误
@@ -333,19 +230,6 @@ class SpeedRate:
         # 为方便处理，将第一条字幕左侧强制左移到0点，但配音实际可能在大于0时开始，因此最终第0条配音应右移
         self.audio0_left_pad = 0
 
-        self.crf = "18"
-        self.preset = "veryfast"
-
-        try:
-            if Path(ROOT_DIR + "/crf.txt").exists():
-                self.crf = str(int(Path(ROOT_DIR + "/crf.txt").read_text()))
-            if Path(ROOT_DIR + "/preset.txt").exists():
-                preset_tmp = str(Path(ROOT_DIR + "/preset.txt").read_text().strip())
-                if preset_tmp in ['ultrafast', 'veryfast', 'medium', 'slow']:
-                    self.preset = preset_tmp
-        except Exception:
-            pass
-
         self.audio_speed_rubberband = shutil.which("rubberband")
         logger.debug(
             f"开始语音视频字幕对齐处理：音频加速={self.should_audiorate}, 视频慢速={self.should_videorate}")
@@ -353,6 +237,8 @@ class SpeedRate:
             logger.warning(f"Rubberband 不可用，将使用 pydub+ffmpeg 处理音频加速(较粗糙不精确)。\n建议安装，加速效果更精确\n{INSTALL_RUBBERBAND_TIPS}")
 
     def run(self):
+        from videotrans.util import video_speed
+        video_speed.clear(self.cache_folder)
         if not self.queue_tts:
             return []
         if not self.should_audiorate and not self.should_videorate:
@@ -366,17 +252,15 @@ class SpeedRate:
         # 2. 计算
         self._calculate_adjustments()
 
-        # 3. 先视频变速 因视频变速不准确，有误差，变速后，音频再按实际视频时长做变速
+        # 3. 视频慢速：只计算时间轴，最终合成时一次编码完成 (videotrans/util/video_speed.py)
         if self.should_videorate and self.video_for_clips:
             tools.set_process(text=tr('Slow video') + '...', uuid=self.uuid)
             self.had_processed_video_clips, _total_ms = self._video_speeddown()
-            logger.debug(f'视频慢速处理完毕，有效视频片段:{len(self.had_processed_video_clips)=}个, 片段累计时长:{_total_ms}ms')
-            self._concat_video(self.had_processed_video_clips)
-            try:
-                self.raw_total_time = tools.get_video_duration(self.novoice_mp4)
-                logger.debug(f"新视频连接生成完毕，实际总时长: {self.raw_total_time}ms")
-            except Exception:
-                pass
+            from videotrans.util import video_speed
+            video_speed.save(self.cache_folder, [(c['start'], c['end'], c['actual_duration'])
+                                                 for c in self.had_processed_video_clips])
+            self.raw_total_time = _total_ms
+            logger.debug(f'视频慢速时间轴: {len(self.had_processed_video_clips)} 段, 慢速后总时长 {_total_ms}ms')
 
         # 4. 音频变速
         if self.audio_data:
@@ -398,6 +282,10 @@ class SpeedRate:
 
         logger.debug(f'原始视频时长：{self.raw_total_time=}ms')
 
+        # When the character speaks, before the slots are stretched below
+        for current in self.queue_tts:
+            current['speech_start'] = current['start_time']
+            current['speech_end'] = current['end_time']
         # 强制第一条字幕开始时间为0
         if self.queue_tts[0]['start_time'] > 0:
             self.audio0_left_pad = self.queue_tts[0]['start_time']
@@ -466,6 +354,11 @@ class SpeedRate:
                         audio_target = int(dubb_duration / self.max_audio_speed_rate)
                     else:
                         audio_target = source_duration
+                elif self.fit_short and dubb_duration > 0:
+                    audio_target = dubb_duration  # unchanged unless clearly shorter than the speech
+                    speech = it.get('speech_end', 0) - it.get('speech_start', 0)
+                    if speech > 0 and dubb_duration < speech * 0.95:
+                        audio_target = min(speech, source_duration, int(dubb_duration / self.min_audio_speed_rate))
                 # 存在音频加速并且不存在视频慢速时，注册音频加速的任务
                 # 存在视频慢速时，无论是否选择音频加速，都会强制应用，区别仅在于视频慢速幅度不同
                 self.audio_data.append({
@@ -517,10 +410,10 @@ class SpeedRate:
         logger.debug(f"[音频加速] 使用{_wok}个进程，处理 {len(self.audio_data)} 个配音片段")
         with ProcessPoolExecutor(max_workers=int(_wok)) as pool:
             for i, d in enumerate(self.audio_data):
-                if d['dubb_time'] > d['target_time']:
+                if d['dubb_time'] > d['target_time'] or (self.fit_short and d['target_time'] > d['dubb_time'] + 20):
                     all_task.append(pool.submit(
                         _change_speed_rubberband if HAS_RUBBERBAND and self.audio_speed_rubberband else _precise_speed_up_audio,
-                        d['filename'], d['target_time'],i))
+                        d['filename'], d['target_time'], i, True))
 
             for i, task in enumerate(all_task):
                 try:
@@ -530,32 +423,17 @@ class SpeedRate:
                     pass
 
     def _video_speeddown(self):
-        data = []
-        for i, clip_info in enumerate(self.video_for_clips):
-            clip_info['filename'] = Path(self.cache_folder, f"clip_{i}.mp4").as_posix()
-            data.append(clip_info)
+        """Lengths of the video segments after slowing down.
 
-        if len(data) < 1:
-            return [], 0
-
-        all_task = []
+        Nothing is encoded here: the final encode applies the timeline in one
+        pass, so every segment gets exactly its target length.
+        """
         processed_clips = []
-        _wok = min(12, len(data), max(CPU_NUMS, 1))
-        logger.debug(f'[视频慢速] 使用{_wok}个进程处理 {len(data)} 个视频片段')
-        with ProcessPoolExecutor(max_workers=int(_wok)) as pool:
-            for i, d in enumerate(data):
-                all_task.append(
-                    pool.submit(_cut_video_get_duration, d, self.novoice_mp4_original, self.preset, self.crf,
-                                self.fps_mode))
-
-            for i, task in enumerate(all_task):
-                tools.set_process(text=f'Video {i}/{len(all_task)}', uuid=self.uuid)
-                try:
-                    res = task.result()
-                    if res:
-                        processed_clips.append(res)
-                except Exception as e:
-                    logger.error(f"[视频慢速] 任务异常: {e}")
+        for clip_info in self.video_for_clips:
+            if clip_info['end'] - clip_info['start'] <= 0:
+                continue
+            clip_info['actual_duration'] = max(1, int(clip_info.get('target_time') or (clip_info['end'] - clip_info['start'])))
+            processed_clips.append(clip_info)
 
         processed_clips.sort(key=lambda x: x.get('tts_index', 0))
         _total_ms = sum([it.get('actual_duration', 0) for it in processed_clips])
@@ -589,45 +467,6 @@ class SpeedRate:
 
         return processed_clips, _total_ms
 
-    def _concat_video(self, processed_clips):
-        txt_content = []
-        valid_cnt = 0
-        for clip in processed_clips:
-            if clip.get('actual_duration', 0) > 0 and Path(clip['filename']).exists():
-                path = Path(clip['filename']).as_posix()
-                txt_content.append(f"file '{path}'")
-                valid_cnt += 1
-            else:
-                logger.error(f"[Video-Concat] 忽略无效片段: {clip=}")
-
-        if valid_cnt == 0:
-            logger.error("[Video-Concat] 没有有效片段，跳过拼接")
-            return
-
-        concat_list = Path(self.cache_folder, "video_concat.txt").as_posix()
-        with open(concat_list, 'w', encoding='utf-8') as f:
-            f.write("\n".join(txt_content))
-
-        tools.set_process(text=tr('Concat videos'), uuid=self.uuid)
-        output_path = Path(self.cache_folder, "merged_video.mp4").as_posix()
-        logger.debug(f"[Video-Concat] 合并 {valid_cnt} 个视频片段 -> {output_path}")
-
-        protxt = f'{self.cache_folder}/concatvideo-{time.time()}.txt'
-        self.concat_video_is_end=False
-        threading.Thread(target=self._hebing_pro, args=(protxt,tr('Concat videos')), daemon=True).start()
-
-        tools.runffmpeg(['-y',"-progress", protxt, '-f', 'concat', '-safe', '0', '-i', concat_list, '-c', 'copy', output_path], force_cpu=True, cmd_dir=self.cache_folder)
-        self.concat_video_is_end=True
-
-        if Path(output_path).exists():
-            try:
-                os.replace(output_path, self.novoice_mp4)
-            except Exception:
-                shutil.copy2(output_path, self.novoice_mp4)
-            
-            self._del_mp4_clip()
-
-
     def _hebing_pro(self, protxt,title=""):
             timeout = 0
             while 1:
@@ -652,16 +491,6 @@ class SpeedRate:
                     idx -= 1
                 tools.set_process(text=f"{title} {end_time}",uuid=self.uuid)
                 time.sleep(1)
-
-    def _del_mp4_clip(self):
-        deleted_count = 0
-        for f in Path(self.cache_folder).glob('clip_*.mp4'):
-            try:
-                f.unlink()
-                deleted_count += 1
-            except OSError as e:
-                logger.exception(f"无法删除文件 {f.name}: {e}", exc_info=True)
-        logger.debug(f'共删除了 {deleted_count} 个临时视频切片')
 
     def _concat_audio_aligned(self):
         audio_list = []
@@ -698,7 +527,15 @@ class SpeedRate:
             _total_ms += _len
             it['end_time'] = it['start_time'] + _len
 
-            if _len < it['source_duration']:
+            if not self.should_videorate and it.get('end_time_source') is not None:
+                # Audio only: pad up to where the slot ends on the original
+                # timeline, so a line that could not be made short enough
+                # delays only the lines right after it, not the rest of the video.
+                _pad = it['end_time_source'] - _total_ms
+                if _pad > 0:
+                    audio_list.append(self._create_silen_file(f"tail_{i}", _pad))
+                    _total_ms += _pad
+            elif _len < it['source_duration']:
                 # 配音时长短于字幕区间，添加静音
                 audio_list.append(self._create_silen_file(f"tail_{i}", it['source_duration'] - _len))
                 _total_ms += it['source_duration'] - _len

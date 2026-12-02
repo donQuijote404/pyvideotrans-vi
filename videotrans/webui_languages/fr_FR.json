@@ -555,5 +555,7 @@
     "other_len_notice": "Maximum characters per line for non-CJK subtitles before line-wrapping. Applies to translated subtitles or standalone transcription outputs.",
     "llm_resegment_notice": "Use the LLM for sentence re-segmentation instead of simple error correction. Subtitles will be restructured and re-split based on semantic boundaries rather than just correcting typos.",
     "Cover original subtitles": "Masquer les sous-titres incrustés",
-    "Film dubbing": "Doublage de film"
+    "Film dubbing": "Doublage de film",
+    "Cast file": "Fichier des personnages",
+    "film_cast_file_tips": "Chemin d'un fichier de personnages (JSON) partagé par les épisodes d'une série : noms, voix et empreintes vocales. Laisser vide pour ne pas en utiliser."
 }

@@ -105,3 +105,44 @@ def test_cast_roundtrip(tmp_path):
     voices = {'spk0': {'voice': 'NamMinh(Male/VN)', 'pitch': '+0Hz'}}
     fc.save_cast(tmp_path / 'c.json', stats, voices)
     assert fc.load_cast(tmp_path / 'c.json') == (stats, voices)
+
+
+
+# --- voice samples for cloning (F5) -------------------------------------------------------
+def _sub(i, a, b, text='x'):
+    return {'line': i + 1, 'start_time': a, 'end_time': b, 'text': text}
+
+
+def test_sample_candidates_skip_overlaps_and_short_lines():
+    from videotrans.util.film_cast import sample_candidates
+    spk = ['A', 'B', 'A', 'A', 'B']
+    subs = [_sub(0, 0, 3000), _sub(1, 3100, 6000), _sub(2, 7000, 7500), _sub(3, 9000, 12000), _sub(4, 20000, 40000)]
+    c = sample_candidates(spk, subs)
+    assert c['A'] == [3]          # 0 touches B's line, 2 is too short
+    assert 'B' not in c           # 1 touches A's line, 4 is too long
+
+
+def test_build_samples_prefers_voiced_lines(tmp_path):
+    import soundfile as sf
+    from videotrans.util.film_cast import build_samples
+    sr = 16000
+    t = np.arange(sr * 3) / sr
+    voiced = (0.5 * np.sin(2 * np.pi * 140 * t)).astype(np.float32)
+    noise = (0.3 * np.random.default_rng(0).standard_normal(sr * 3)).astype(np.float32)
+    gap = np.zeros(sr, dtype=np.float32)
+    audio = np.concatenate([noise, gap, voiced, gap, voiced, gap, voiced])
+    wav = tmp_path / 'v.wav'
+    sf.write(str(wav), audio, sr)
+    subs = [_sub(0, 0, 3000, 'noise'), _sub(1, 4000, 7000, 'one'), _sub(2, 8000, 11000, 'two'),
+            _sub(3, 12000, 15000, 'three')]
+    out = build_samples(str(wav), ['A'] * 4, subs, tmp_path / 's')
+    assert out['A']['sample_text'] == 'one two three'
+    x, got_sr = sf.read(out['A']['sample'])
+    assert got_sr == sr and 8.5 < len(x) / sr < 9.5
+
+
+def test_cast_prompt_uses_character_names():
+    from videotrans.util.film_cast import cast_prompt
+    stats = {'spk0': {'gender': 'male', 'lines': 2}, 'spk1': {'gender': 'female', 'lines': 1}}
+    text = cast_prompt(stats, [(1, 'spk0'), (2, 'spk1')], names={'spk0': 'Minh'})
+    assert '- Minh: male' in text and '1 Minh; 2 spk1' in text

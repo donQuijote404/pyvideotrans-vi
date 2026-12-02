@@ -47,6 +47,29 @@ class OpenAICampat(BaseTrans):
         logger.debug(f'使用响应式端点(responses):{self.api_url[:-10]}')
         return client.responses.create(**kwargs)
 
+    @retry(retry=retry_if_not_exception_type(NO_RETRY_EXCEPT), stop=(stop_after_attempt(2)), wait=wait_fixed(5),
+           before=before_log(logger, logging.INFO), after=after_log(logger, logging.INFO))
+    def ask(self, system: str, user: str) -> str:
+        """One plain request to the model of this channel (film mode uses it to
+        shorten dubbed lines); returns the answer without <think> blocks."""
+        if self.ainame == 'chatgpt' and self.api_url.endswith('/responses'):
+            response = self._create_responses({
+                "model": self.model_name, "temperature": self.temperature, "timeout": 600,
+                "instructions": system, "input": user, "max_output_tokens": int(self.max_tokens),
+                "reasoning": {"effort": self.reasoning_effort or "none"}})
+            result = response.output_text
+        else:
+            kwargs = {"model": self.model_name, "temperature": self.temperature, "timeout": 600,
+                      "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+            if self.reasoning_effort:
+                kwargs["reasoning_effort"] = self.reasoning_effort
+            if "api.openai.com" in self.api_url or (self.ainame == 'chatgpt' and re.match(r'^(gpt|o\d)', self.model_name, flags=re.I)):
+                kwargs["max_completion_tokens"] = int(self.max_tokens)
+            else:
+                kwargs["max_tokens"] = int(self.max_tokens)
+            result = self._create_completion(kwargs).choices[0].message.content or ""
+        return re.sub(r'<think>.*?</think>', '', result, flags=re.I | re.S).strip()
+
     @retry(retry=retry_if_not_exception_type(NO_RETRY_EXCEPT), stop=(stop_after_attempt(settings.get('retry_nums'))), wait=wait_fixed(2), before=before_log(logger, logging.INFO),after=after_log(logger, logging.INFO))
     def _item_task(self, data: str) -> str:
         """

@@ -54,3 +54,12 @@ def init_run():
     Path(f'{TEMP_ROOT}/translate_cache').mkdir(exist_ok=True, parents=True)
     Path(f'{ROOT_DIR}/models').mkdir(exist_ok=True, parents=True)
     Path(f'{ROOT_DIR}/f5-tts').mkdir(exist_ok=True, parents=True)
+    # Work folders of unfinished tasks are kept for resuming; drop old ones in the background
+    def _prune():
+        try:
+            from videotrans.task._resume import prune
+            prune(float(settings.get('resume_keep_days', 7) or 0))
+        except Exception as e:
+            logger.warning(f'prune task folders: {e}')
+    import threading
+    threading.Thread(target=_prune, daemon=True).start()

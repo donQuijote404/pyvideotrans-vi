@@ -62,7 +62,7 @@ notices = {
                'uvr_models', 
                'noise_model',
                'batch_nums', 'show_more_settings', 'process_max',
-               'process_max_gpu', 'device_name', 'bit8'],
+               'process_max_gpu', 'device_name', 'bit8', 'resume_unfinished', 'resume_keep_days'],
     'video': ['crf', 'preset', 'video_codec', 'out_video_ext', 'fps_mode', 'force_lib', 'hw_decode', 'ffmpeg_cmd',
               'hardsub_cover_mode', 'hardsub_cover_fps'],
     'whisper': [
@@ -75,7 +75,7 @@ notices = {
     'trans': ['trans_thread', 'aitrans_thread', 'translation_wait',  'ultimate_mini', 'aitrans_temperature', 'aitrans_context'],
     'dubbing': ['dubbing_thread', 'dubbing_wait', 'dubbing_normalize','remove_dubb_silence', 'remove_dubb_all_silence',
                 'remove_dubb_silence_level', 'save_segment_audio', 'normal_text', 'edgetts_max_concurrent_tasks',
-                'edgetts_retry_nums'],
-    'justify': ['max_audio_speed_rate', 'max_video_pts_rate', 'cjk_len', 'other_len'],
+                'edgetts_retry_nums', 'film_match_threshold', 'film_original_volume', 'film_original_gap_volume'],
+    'justify': ['max_audio_speed_rate', 'film_min_speed_rate', 'film_shorten_lines', 'film_shorten_ratio', 'max_video_pts_rate', 'cjk_len', 'other_len'],
     'prompt_init': prompt_a
 }

@@ -39,10 +39,15 @@ class AlignMixin:
             target_audio=self.cfg.target_wav,
             cache_folder=self.cfg.cache_folder,
             align_sub_audio=self.cfg.align_sub_audio and not self.cfg.voice_autorate and not self.cfg.video_autorate,
-            remove_silent_mid=self.cfg.remove_silent_mid
+            remove_silent_mid=self.cfg.remove_silent_mid,
+            fit_short=bool(getattr(self.cfg, 'film_mode', False))
         )
         self.queue_tts = rate_inst.run()
-        if vail_file(self.cfg.novoice_mp4):
+        from videotrans.util import video_speed
+        if video_speed.load(self.cfg.cache_folder):
+            # The slow-down is applied when the final video is encoded
+            self.video_time = rate_inst.raw_total_time
+        elif vail_file(self.cfg.novoice_mp4):
             self.video_time = get_video_duration(self.cfg.novoice_mp4)
         
         # 更新字幕

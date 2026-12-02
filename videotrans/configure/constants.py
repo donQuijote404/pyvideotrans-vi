@@ -325,9 +325,11 @@ Below inside `<GLOBAL_REFERENCE_CONTEXT>` is the **complete, full-length origina
 # ass 硬字幕样式
 DEFAULT_STYLE = {
     'Name': 'Default',
-    'Fontname': 'Arial',
-    'Bottom_Fontname': 'Arial',
-    'Fontsize': 16,
+    # Bundled (videotrans/styles/fonts, SIL OFL): made for Vietnamese, so the
+    # result does not depend on the fonts of the computer.
+    'Fontname': 'Be Vietnam Pro SemiBold',
+    'Bottom_Fontname': 'Be Vietnam Pro SemiBold',
+    'Fontsize': 18,
     'Bottom_Fontsize': 16,
     'PrimaryColour': '&H00FFFFFF&',
     'Bottom_PrimaryColour': '&H00FFFFFF&',
@@ -348,7 +350,7 @@ DEFAULT_STYLE = {
     'Spacing': 0,
     'Angle': 0,
     'BorderStyle': 1,
-    'Outline': 0.5,
+    'Outline': 1,
     'Shadow': 0.5,
     'Alignment': 2,
     'MarginL': 10,
@@ -356,6 +358,16 @@ DEFAULT_STYLE = {
     'MarginV': 10,
     'Encoding': 1
 }
+
+# The default style before the bundled font: an ass.json that still holds
+# exactly these values was never changed by the user and gets the new default.
+PREVIOUS_DEFAULT_STYLE = dict(DEFAULT_STYLE, Fontname='Arial', Bottom_Fontname='Arial', Fontsize=16, Outline=0.5)
+
+
+def upgrade_default_style(style: dict) -> dict:
+    if style == PREVIOUS_DEFAULT_STYLE:
+        return dict(DEFAULT_STYLE)
+    return style
 
 # --------进度状态提示文字-----------------------
 END_STATUS = "end"

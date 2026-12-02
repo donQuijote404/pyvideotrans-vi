@@ -61,6 +61,8 @@ class RecognMixin:
                     if _rs:
                         self.clone_ref = _remove_noise_wav
                         self.cfg.source_wav = _remove_noise_wav
+                        from videotrans.task._resume import mark_done
+                        mark_done(_remove_noise_wav)
                     self.signal(text='remove noise end')
                 except Exception as e:
                     logger.exception(f'降噪失败，跳过 {e}', exc_info=True)
@@ -239,7 +241,8 @@ class RecognMixin:
         all_task = []
         with ThreadPoolExecutor(max_workers=min(8, len(self.queue_tts), CPU_NUMS)) as pool:
             for item in self.queue_tts:
-                if item.get('ref_wav'):
+                # ref_fixed: film mode gave the line its speaker's voice sample
+                if item.get('ref_wav') and not item.get('ref_fixed'):
                     all_task.append(pool.submit(_cutaudio_from_vocal, item))
             if len(all_task) > 0:
                 _ = [i.result() for i in all_task]

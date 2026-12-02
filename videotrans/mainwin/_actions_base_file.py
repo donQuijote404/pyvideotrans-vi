@@ -52,6 +52,26 @@ class WinActionBaseFileMixin:
             self.main.source_mp4.setText(f'{len(mp4_list)} videos')
             self.queue_mp4 = mp4_list
 
+    def add_files(self, paths):
+        """Files or folders dropped on the main window, like the "select" button."""
+        allowed_exts = constants.VIDEO_EXTS + constants.AUDIO_EXITS
+        mp4_list = []
+        for p in map(Path, paths):
+            if p.is_dir():
+                mp4_list += [f.as_posix() for f in sorted(p.rglob('*'))
+                             if f.is_file() and f.suffix[1:].lower() in allowed_exts]
+                if not self.main.target_dir:
+                    self.main.target_dir = (p.parent / '_video_out' / p.name).as_posix()
+            elif p.is_file() and p.suffix[1:].lower() in allowed_exts:
+                mp4_list.append(p.as_posix())
+        if not mp4_list:
+            return False
+        params['last_opendir'] = Path(mp4_list[0]).parent.resolve().as_posix()
+        self.main.source_mp4.setText(f'{len(mp4_list)} videos')
+        self.main.source_mp4.setToolTip('\n'.join(Path(x).name for x in mp4_list[:30]))
+        self.queue_mp4 = mp4_list
+        return True
+
     def get_save_dir(self):
         dirname = QtWidgets.QFileDialog.getExistingDirectory(self.main, tr('selectsavedir'),'')
         if dirname:            

@@ -26,6 +26,34 @@ class WinActionBaseMiscMixin:
         if state:
             self.main.is_separate.setChecked(True)
             self.main.enable_diariz.setChecked(True)
+            # the task turns this on anyway (dubbed lines are fitted to the speech)
+            if not self.main.video_autorate.isChecked():
+                self.main.voice_autorate.setChecked(True)
+        self.film_orig_enable(state)
+
+    def film_orig_enable(self, state):
+        for w in (self.main.film_orig_label, self.main.film_orig_slider, self.main.film_orig_value):
+            w.setEnabled(bool(state))
+
+    def film_orig_changed(self, value):
+        self.main.film_orig_value.setText(f'{value}%')
+        # keyboard and clicks on the groove change the value without a drag
+        if not self.main.film_orig_slider.isSliderDown():
+            self.film_orig_save()
+
+    def film_orig_save(self):
+        from videotrans.configure.config import settings
+        vol = round(self.main.film_orig_slider.value() / 100, 2)
+        if settings.get('film_original_volume') != vol:
+            settings.save({'film_original_volume': vol})
+
+    def open_film_cast(self):
+        """Cast dialog: characters of the film/series, their names and voices."""
+        from videotrans import tts
+        from videotrans.component.film_cast_dialog import FilmCastDialog
+        tts_type = self.main.tts_type.currentIndex()
+        voices = [self.main.voice_role.itemText(i) for i in range(self.main.voice_role.count())]
+        FilmCastDialog(self.main, tts_type=tts_type, voices=voices, clone_ok=tts_type in tts.SUPPORT_CLONE).exec()
 
     def check_video_autorate(self, state):
         if state:

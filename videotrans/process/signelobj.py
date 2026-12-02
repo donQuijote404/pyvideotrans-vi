@@ -28,6 +28,16 @@ def pool_init_worker():
 
 
 def _task_worker_wrapper(func, kwargs):
+    # The parent kills this worker when the user stops the task, so it needs our pid.
+    pid_file = kwargs.pop('_pid_file', None)
+    if pid_file and os.path.exists(f'{pid_file}.cancel'):
+        return None, 'Task stopped'
+    if pid_file:
+        try:
+            with open(pid_file, 'w', encoding='utf-8') as f:
+                f.write(str(os.getpid()))
+        except OSError:
+            pass
     os.environ["OMP_NUM_THREADS"] = "1"
     os.environ["MKL_NUM_THREADS"] = "1"
     # 这里执行真正的任务

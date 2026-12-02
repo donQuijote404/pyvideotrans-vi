@@ -15,8 +15,8 @@ on:
       variant:
         description: Variant to build
         type: choice
-        options: [both, gpu, cpu]
-        default: both
+        options: [gpu, cpu, both]
+        default: gpu
   push:
     tags: ['vi-v*']
 
@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: ${{ fromJSON((github.event_name == 'workflow_dispatch' && inputs.variant != 'both') && format('["{0}"]', inputs.variant) || '["gpu","cpu"]') }}
+        variant: ${{ fromJSON((github.event_name == 'workflow_dispatch' && inputs.variant != 'both') && format('["{0}"]', inputs.variant) || (github.event_name == 'workflow_dispatch' && '["gpu","cpu"]' || '["gpu"]')) }}
     env:
       PYTHONUTF8: '1'
       UV_LINK_MODE: copy
@@ -61,11 +61,21 @@ jobs:
         if: matrix.variant == 'cpu'
         run: uv pip install --reinstall --no-deps "torch==2.7.1" "torchaudio==2.7.1" --index-url https://download.pytorch.org/whl/cpu
 
+      # The GPU build runs the subtitle text detector ("Cover original subtitles") on the
+      # NVIDIA card: onnxruntime-gpu is a drop-in for onnxruntime (same module) and uses
+      # the CUDA/cuDNN DLLs that come with PyTorch cu128.
+      - name: Switch onnxruntime to the CUDA build
+        if: matrix.variant == 'gpu'
+        run: |
+          uv pip uninstall onnxruntime
+          uv pip install --no-deps "onnxruntime-gpu==1.23.2"
+          uv run --no-sync python -c "import onnxruntime as o; print(o.__version__, o.get_available_providers())"
+
       - name: Show PyTorch build
         run: uv run --no-sync python -c "import torch; print(torch.__version__, 'cuda', torch.version.cuda)"
 
-      - name: Vietnamese text normalizer tests
-        run: uv run --no-sync pytest -q -p no:cacheprovider tests/test_vi_tn.py tests/test_hardsub_cover.py tests/test_hardsub_cover_app.py tests/test_atomic_json.py tests/test_film_cast.py tests/test_film_mode_app.py
+      - name: Vietnamese build tests
+        run: uv run --no-sync pytest -q -p no:cacheprovider tests/test_vi_tn.py tests/test_hardsub_cover.py tests/test_hardsub_cover_app.py tests/test_atomic_json.py tests/test_film_cast.py tests/test_film_mode_app.py tests/test_film_series.py tests/test_film_clone_dubbing.py tests/test_video_speed.py tests/test_resume.py tests/test_task_stop.py tests/test_film_sync_mix.py tests/test_sub_fonts.py tests/test_ui_sections.py tests/test_film_optimize.py
 
       - name: Full test suite (informational)
         continue-on-error: true

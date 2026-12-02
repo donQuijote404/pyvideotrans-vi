@@ -81,6 +81,7 @@ class AppParams:
             "subtitle_type": 2,#默认嵌入软字母
             "cover_hardsub": False,  # 遮盖原视频中的硬字幕
             "film_mode": False,  # 电影配音模式
+            "film_cast_file": "",  # cast file of the film/series (film dubbing)
 
             "target_dir": "",
 

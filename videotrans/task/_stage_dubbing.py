@@ -39,6 +39,13 @@ class DubbingMixin:
         if not self.should_dubbing:
             self.signal(text='Skip tts')
             return
+        self._tts_pass()
+        # Film mode: lines far longer than the speech get a shorter wording and
+        # are dubbed again (the other lines come from the cache)
+        if hasattr(self, '_film_shorten_long_lines') and self._film_shorten_long_lines():
+            self._tts_pass()
+
+    def _tts_pass(self) -> None:
         queue_tts = []
         subs = get_subtitle_from_srt(self.cfg.target_sub)
         source_subs = get_subtitle_from_srt(self.cfg.source_sub)
@@ -69,15 +76,21 @@ class DubbingMixin:
                 continue
             voice = line_roles.get(f'{it["line"]}', voice_role) if line_roles else voice_role
             pitch = self.cfg.pitch
+            _ref = None
             # Film mode: a voice per detected speaker, unless the line got a role by hand
             if not (line_roles and f'{it["line"]}' in line_roles) and hasattr(self, '_film_line_voice'):
                 _film = self._film_line_voice(i)
                 if _film:
-                    voice, pitch = _film
+                    voice, pitch = _film['voice'], _film['pitch']
+                    if _film.get('ref'):
+                        # Voice cloning from the speaker's own clean sample (film mode)
+                        _ref = (_film['ref'], _film.get('ref_text', ''))
             is_clone = str(voice).strip().lower() == 'clone' and self.cfg.tts_type in SUPPORT_CLONE
             # 克隆音色时，参考音频是从当前视频中裁切的，缓存键需包含视频 uuid，否则会用上其他视频中说话人的配音
             # uuid 由文件路径、大小和修改时间生成，再次处理同一视频时不变，仍会使用缓存
             _clone = f"-{self.uuid}" if is_clone else ''
+            if is_clone and _ref and hasattr(self, '_file_md5'):
+                _clone += f"-{self._file_md5(_ref[0])}"
             # 同一角色由不同模型配出的声音不同，缓存键需包含渠道所用的模型，否则换模型后仍会用上之前模型的配音
             # 没有模型设置的渠道缓存键不变，已有的缓存仍可使用
             _model = f"-{tts_model}" if tts_model else ''
@@ -101,14 +114,19 @@ class DubbingMixin:
                 "volume": self.cfg.volume,
                 "pitch": pitch,
                 "tts_type": self.cfg.tts_type,
-                "filename": f"{self.cfg.cache_folder}/{i}-{_key}.wav"
+                "filename": f"{self.cfg.cache_folder}/{i}-{_key}.wav",
+                "sub_index": i,
             }
             _dubbing_cache=f'{DUBBING_CACHE}/{_key}.wav'
             if vail_file(_dubbing_cache):
                 # 直接使用缓存
                 shutil.copy2(_dubbing_cache,tmp_dict['filename'])
             if is_clone:
-                tmp_dict['ref_wav'] = f"{self.cfg.cache_folder}/clone-{i}.wav"
+                if _ref:
+                    tmp_dict['ref_wav'], tmp_dict['ref_text'] = _ref
+                    tmp_dict['ref_fixed'] = True
+                else:
+                    tmp_dict['ref_wav'] = f"{self.cfg.cache_folder}/clone-{i}.wav"
                 tmp_dict['ref_language'] = _lang
             queue_tts.append(tmp_dict)
 
@@ -117,17 +135,24 @@ class DubbingMixin:
         if not self.queue_tts or len(self.queue_tts) < 1:
             raise RuntimeError(f'字幕长度为0，无法继续配音')
 
-        if len([it.get("ref_wav") for it in self.queue_tts if it.get("ref_wav")]) > 0:
+        from videotrans.task import _resume
+        # Line files left by a stopped run count only if they reached the dubbing cache
+        _reused = _resume.drop_unconfirmed_lines(queue_tts, DUBBING_CACHE)
+        if _reused:
+            self.signal(text=tr('resume_dubbing', _reused, len(queue_tts)))
+
+        if any(it.get("ref_wav") and not it.get("ref_fixed") for it in self.queue_tts):
             self._create_ref_from_vocal()
 
-        run_tts(
-            queue_tts=copy.deepcopy(queue_tts),
-            language=self.cfg.target_language_code,
-            uuid=self.uuid,
-            tts_type=self.cfg.tts_type,
-            is_cuda=self.cfg.is_cuda,
-            model_name=self.cfg.tts_model_name
-        )
+        with _resume.DubbingCacheWatcher(queue_tts, cache_dir=DUBBING_CACHE):
+            run_tts(
+                queue_tts=copy.deepcopy(queue_tts),
+                language=self.cfg.target_language_code,
+                uuid=self.uuid,
+                tts_type=self.cfg.tts_type,
+                is_cuda=self.cfg.is_cuda,
+                model_name=self.cfg.tts_model_name
+            )
         outname=None
         if settings.get('save_segment_audio', False):
             outname = self.cfg.target_dir + f'/segment_audio_{self.cfg.noextname}'

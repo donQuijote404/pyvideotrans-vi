@@ -13,12 +13,29 @@ from PySide6.QtWidgets import (
 from videotrans.configure._atomic_json import atomic_write_text
 from videotrans.configure._languages_dict import LISTEN_TEXT
 from videotrans.configure.config import ROOT_DIR, tr, defaulelang, settings
-from videotrans.configure.constants import DEFAULT_STYLE
+from videotrans.configure.constants import DEFAULT_STYLE, upgrade_default_style
 
 JSON_FILE = f'{ROOT_DIR}/videotrans/ass.json'
 PREVIEW_IMAGE = f'{ROOT_DIR}/videotrans/styles/preview.png'
 
 
+
+
+def register_app_fonts() -> dict:
+    """Make the fonts of videotrans/styles/fonts known to Qt.
+
+    Returns {name libass uses: family Qt shows}; they differ for static
+    weights ("Be Vietnam Pro SemiBold" is "Be Vietnam Pro" in Qt).
+    """
+    from PySide6.QtGui import QFontDatabase
+    from videotrans.util.sub_fonts import list_fonts, FAMILY
+    out = {}
+    for path, names in list_fonts():
+        fid = QFontDatabase.addApplicationFont(str(path))
+        fams = QFontDatabase.applicationFontFamilies(fid) if fid >= 0 else []
+        if fams:
+            out[names[FAMILY]] = fams[0]
+    return out
 
 
 class ColorPicker(QWidget):
@@ -265,7 +282,7 @@ class SET_ASS(QDialog):
         maxlen_layout.addWidget(cjk_label)
         maxlen_layout.addWidget(self.cjk_len)
 
-        other_label=QLabel(tr('CJK Subtitle Length:'))
+        other_label=QLabel(tr('other_len_title'))
         self.other_len = QLineEdit()
         self.other_len.setMinimumSize(QSize(0, 30))
         self.other_len.setText('40')
@@ -287,10 +304,17 @@ class SET_ASS(QDialog):
         self.form_group = QGroupBox('')
         self.form_layout = QFormLayout()
 
-        # Font
+        # Font: the bundled and imported fonts (videotrans/styles/fonts) are
+        # registered first so they are in the lists and the preview.
+        self._qt_family = register_app_fonts()
         self.font_combo = QFontComboBox()
         self.font_combo.currentFontChanged.connect(self.update_preview)
+        self.import_font_btn = QPushButton(tr("Import font..."))
+        self.import_font_btn.setToolTip(tr("import_font_tips"))
+        self.import_font_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.import_font_btn.clicked.connect(self.import_font)
         self.form_layout.addRow(tr("font"), self.font_combo)
+        self.form_layout.addRow('', self.import_font_btn)
         self.bottom_font_combo = QFontComboBox()
         self.form_layout.addRow(tr("bottom_font"), self.bottom_font_combo)
 
@@ -500,6 +524,23 @@ class SET_ASS(QDialog):
                 return i + 1
         return 2  # Default
 
+    def import_font(self):
+        """Copy a .ttf/.otf file into videotrans/styles/fonts and select it."""
+        from PySide6.QtWidgets import QFileDialog, QMessageBox
+        from videotrans.util.sub_fonts import import_font
+        path, _ = QFileDialog.getOpenFileName(self, tr("Import font..."), '', 'Fonts (*.ttf *.otf)')
+        if not path:
+            return
+        try:
+            _dest, name = import_font(path)
+        except Exception as e:
+            QMessageBox.critical(self, tr("Import font..."), tr("import_font_failed") + f'\n{e}')
+            return
+        self._qt_family = register_app_fonts()
+        self.font_combo.setCurrentFont(QFont(self._qt_family.get(name, name)))
+        self.update_preview()
+        QMessageBox.information(self, tr("Import font..."), tr("import_font_done", name))
+
     def load_settings(self):
         self.blockSignals(True)
         try:
@@ -508,11 +549,12 @@ class SET_ASS(QDialog):
                     style = json.load(f)
             else:
                 style = DEFAULT_STYLE
+            style = upgrade_default_style(style)
             self.cjk_len.setText(str(settings.get("cjk_len")))
             self.other_len.setText(str(settings.get("other_len")))
 
-            self.font_combo.setCurrentFont(style.get('Fontname', 'Arial'))
-            self.bottom_font_combo.setCurrentFont(style.get('Bottom_Fontname', 'Arial'))
+            self.font_combo.setCurrentFont(QFont(self._qt_family.get(style.get('Fontname', 'Arial'), style.get('Fontname', 'Arial'))))
+            self.bottom_font_combo.setCurrentFont(QFont(self._qt_family.get(style.get('Bottom_Fontname', 'Arial'), style.get('Bottom_Fontname', 'Arial'))))
             self.font_size_spin.setValue(style.get('Fontsize', 16))
             self.bottom_font_size_spin.setValue(style.get('Bottom_Fontsize', 16))
             self.primary_color_picker.color = ColorPicker.parse_color(style.get('PrimaryColour', '&H00FFFFFF&'))
@@ -566,8 +608,8 @@ class SET_ASS(QDialog):
         style = DEFAULT_STYLE
         self.blockSignals(True)
         try:
-            self.font_combo.setCurrentFont(style['Fontname'])
-            self.bottom_font_combo.setCurrentFont(style['Bottom_Fontname'])
+            self.font_combo.setCurrentFont(QFont(self._qt_family.get(style['Fontname'], style['Fontname'])))
+            self.bottom_font_combo.setCurrentFont(QFont(self._qt_family.get(style['Bottom_Fontname'], style['Bottom_Fontname'])))
             self.font_size_spin.setValue(style['Fontsize'])
             self.bottom_font_size_spin.setValue(style['Bottom_Fontsize'])
             self.primary_color_picker.color = ColorPicker.parse_color(style['PrimaryColour'])

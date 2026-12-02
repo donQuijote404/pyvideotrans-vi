@@ -9,10 +9,11 @@ How it works:
    horizontal band where they sit.
 3. Decode only that band over the whole video at a few frames per second and
    note when text is on screen.
-4. Turn the result into an ffmpeg filter chain that blurs (or fills) the band
-   only while an original subtitle is visible.  The on/off switching goes
-   through a sendcmd file, so the command line stays short however many
-   subtitles the video has.
+4. Turn the result into an ffmpeg filter chain that blurs (or fills) only the
+   area of each subtitle, only while it is visible: every subtitle gets its
+   own box, sized to its text, with soft edges.  The switching goes through a
+   sendcmd file, so the command line stays short however many subtitles the
+   video has.
 
 The module only needs numpy, scipy, Pillow and onnxruntime, and it calls the
 ffmpeg found on PATH.
@@ -42,6 +43,7 @@ MODEL_URL = '/SWHL/RapidOCR/resolve/main/PP-OCRv4/ch_PP-OCRv4_det_infer.onnx'
 COVER_MODES = ('blur', 'box')
 FILTER_NAME = 'overlay@hsc'
 BOX_FILTER_NAME = 'drawbox@hsc'
+MASK_FILTER_NAME = 'drawbox@hscm'
 
 Box = Tuple[float, float, float, float]  # x1, y1, x2, y2 in frame pixels
 
@@ -60,6 +62,10 @@ class CoverRegion:
     frame_h: int
     line_h: float = 0.0
     intervals: List[Tuple[float, float]] = field(default_factory=list)
+    # One box per subtitle: (start, end, x, y, w, h) in frame pixels, already
+    # padded.  Empty for results saved by older versions: the whole band is
+    # covered then.
+    boxes: List[Tuple[float, float, int, int, int, int]] = field(default_factory=list)
 
     @property
     def at_bottom(self) -> bool:
@@ -72,7 +78,8 @@ class CoverRegion:
     def from_dict(cls, d: dict) -> 'CoverRegion':
         d = dict(d)
         d['intervals'] = [tuple(x) for x in d.get('intervals', [])]
-        return cls(**d)
+        d['boxes'] = [tuple(x) for x in d.get('boxes', [])]
+        return cls(**{k: v for k, v in d.items() if k in cls.__dataclass_fields__})
 
 
 # ---------------------------------------------------------------------------
@@ -82,13 +89,32 @@ class TextDetector:
     _MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
     _STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
-    def __init__(self, model_path, threads: int = 0):
+    def __init__(self, model_path, threads: int = 0, use_gpu: Optional[bool] = None):
         import onnxruntime as ort
         so = ort.SessionOptions()
         so.intra_op_num_threads = threads or min(8, os.cpu_count() or 4)
         so.log_severity_level = 3
-        self.sess = ort.InferenceSession(str(model_path), sess_options=so,
-                                         providers=['CPUExecutionProvider'])
+        providers = ['CPUExecutionProvider']
+        if use_gpu is None:
+            use_gpu = 'CUDAExecutionProvider' in ort.get_available_providers()
+        if use_gpu:
+            # The GPU build ships onnxruntime-gpu; the CUDA and cuDNN DLLs it
+            # needs come with PyTorch, which puts them on the DLL path on import.
+            try:
+                import torch  # noqa: F401
+            except Exception:
+                pass
+            providers = ['CUDAExecutionProvider', 'CPUExecutionProvider']
+        try:
+            self.sess = ort.InferenceSession(str(model_path), sess_options=so, providers=providers)
+        except Exception as e:
+            if providers[0] == 'CPUExecutionProvider':
+                raise
+            logger.warning('[hardsub] text detector on the GPU failed, using the CPU: %s', e)
+            self.sess = ort.InferenceSession(str(model_path), sess_options=so,
+                                             providers=['CPUExecutionProvider'])
+        self.gpu = 'CUDAExecutionProvider' in self.sess.get_providers()
+        logger.debug('[hardsub] text detector runs on %s', 'the GPU (CUDA)' if self.gpu else 'the CPU')
         self.inp = self.sess.get_inputs()[0].name
         self._lock = threading.Lock()
 
@@ -96,7 +122,6 @@ class TextDetector:
                box_thresh: float = 0.5, unclip: float = 1.6) -> List[Box]:
         """Return text boxes (x1, y1, x2, y2) in the pixel space of rgb."""
         from PIL import Image
-        from scipy import ndimage
 
         h, w = rgb.shape[:2]
         scale = min(1.0, max_side / max(h, w))
@@ -104,17 +129,46 @@ class TextDetector:
         nw = max(32, int(round(w * scale / 32)) * 32)
         img = rgb if (nh, nw) == (h, w) else np.asarray(
             Image.fromarray(rgb).resize((nw, nh), Image.BILINEAR))
+        return self._boxes(img, w / nw, h / nh, thresh, box_thresh, unclip)
+
+    def detect_batch(self, strips: Sequence[np.ndarray], thresh: float = 0.3, box_thresh: float = 0.5,
+                     unclip: float = 1.6, gap: int = 32) -> List[List[Box]]:
+        """Text boxes of several strips of the same size in one run of the model.
+
+        The strips are stacked one above the other with a black gap, which
+        keeps the text of two strips apart; one big image keeps the CPU threads
+        or the GPU much busier than many small ones.
+        """
+        if not strips:
+            return []
+        h, w = strips[0].shape[:2]
+        slot = h + gap
+        nh = max(32, -(-slot * len(strips) // 32) * 32)
+        nw = max(32, -(-w // 32) * 32)
+        canvas = np.zeros((nh, nw, 3), dtype=np.uint8)
+        for i, s in enumerate(strips):
+            canvas[i * slot:i * slot + h, :w] = s[:h, :w]
+        out: List[List[Box]] = [[] for _ in strips]
+        for x1, y1, x2, y2 in self._boxes(canvas, 1.0, 1.0, thresh, box_thresh, unclip):
+            i = int((y1 + y2) / 2 // slot)
+            if 0 <= i < len(strips):
+                off = i * slot
+                out[i].append((min(x1, float(w)), max(0.0, y1 - off), min(x2, float(w)), min(float(h), y2 - off)))
+        return out
+
+    def _boxes(self, img: np.ndarray, sx: float, sy: float, thresh: float, box_thresh: float,
+               unclip: float) -> List[Box]:
+        from scipy import ndimage
         # The model was trained on BGR input.
         x = (img[:, :, ::-1].astype(np.float32) / 255.0 - self._MEAN) / self._STD
         x = np.ascontiguousarray(x.transpose(2, 0, 1)[None])
         with self._lock:
             prob = self.sess.run(None, {self.inp: x})[0][0, 0]
-
+        H, W = img.shape[0] * sy, img.shape[1] * sx
         labels, n = ndimage.label(prob > thresh, structure=np.ones((3, 3), dtype=bool))
         if n == 0:
             return []
         scores = ndimage.mean(prob, labels, index=np.arange(1, n + 1))
-        sx, sy = w / nw, h / nh
         boxes: List[Box] = []
         for sl, score in zip(ndimage.find_objects(labels), scores):
             if sl is None or score < box_thresh:
@@ -127,7 +181,7 @@ class TextDetector:
             # DBNet predicts shrunk text kernels; grow them back (unclip).
             d = bw * bh * unclip / (2 * (bw + bh))
             boxes.append((max(0.0, (x0 - d) * sx), max(0.0, (y0 - d) * sy),
-                          min(float(w), (x1 + d) * sx), min(float(h), (y1 + d) * sy)))
+                          min(float(W), (x1 + d) * sx), min(float(H), (y1 + d) * sy)))
         return boxes
 
 
@@ -399,8 +453,129 @@ def _even(v: float) -> int:
     return int(v) // 2 * 2
 
 
-def make_region(band: dict, W: int, H: int, intervals) -> CoverRegion:
+def band_boxes(frames: Sequence[Sequence[Box]], band: dict, W: int, H: int) -> List[List[Box]]:
+    """Boxes of each scanned frame that sit in the (refined) band."""
+    frames = drop_static(frames, W, H)
+    y1, y2 = band['y1'], band['y2']
+    return [[b for b in f if y1 <= (b[1] + b[3]) / 2 < y2] for f in frames]
+
+
+def _union(boxes) -> Optional[Box]:
+    boxes = [b for b in boxes if b]
+    if not boxes:
+        return None
+    return (min(b[0] for b in boxes), min(b[1] for b in boxes),
+            max(b[2] for b in boxes), max(b[3] for b in boxes))
+
+
+def build_segments(frames: Sequence[Sequence[Box]], fps: float, lh: float, duration: float = 0.0,
+                   min_frames: int = 2, pad: Optional[float] = None,
+                   join_gap: float = 0.4) -> List[Tuple[float, float, Box]]:
+    """One (start, end, text extent) per subtitle seen in the scanned frames.
+
+    A run of frames with text is split where the extent of the text changes
+    (another subtitle replaced the last one without a gap), so each subtitle
+    gets a box sized to its own text instead of the widest one in the film.
+    Times are padded like build_intervals; segments never overlap.
+    """
+    ext = [_union(f) for f in frames]
+    for i in range(1, len(ext) - 1):  # one missed frame inside a subtitle
+        if ext[i] is None and ext[i - 1] and ext[i + 1]:
+            ext[i] = _union([ext[i - 1], ext[i + 1]])
+    step = 1.0 / fps
+    pad = 1.5 * step if pad is None else pad
+    lh = max(1.0, float(lh))
+
+    def differs(a: Box, b: Box) -> bool:
+        return (abs(a[0] - b[0]) > 0.8 * lh or abs(a[2] - b[2]) > 0.8 * lh
+                or abs(a[1] - b[1]) > 0.5 * lh or abs(a[3] - b[3]) > 0.5 * lh)
+
+    # pieces: [first frame, last frame + 1, start time, end time, extent]
+    pieces: List[list] = []
+    i, n = 0, len(ext)
+    while i < n:
+        if ext[i] is None:
+            i += 1
+            continue
+        s = i
+        while i < n and ext[i] is not None:
+            i += 1
+        e = i
+        if e - s < min_frames:
+            continue
+        cuts = [s]
+        for k in range(s + 1, e):
+            # a change that lasts (the next frame agrees) starts a new subtitle
+            if differs(ext[k], ext[k - 1]) and (k + 1 >= e or not differs(ext[k + 1], ext[k])) \
+                    and k - cuts[-1] >= 1:
+                cuts.append(k)
+        cuts.append(e)
+        run = []
+        for a, b in zip(cuts, cuts[1:]):
+            geo = _union(ext[a:b])
+            if run:
+                # Between the last frame of one subtitle and the first of the
+                # next either may be on screen: cover both there.
+                prev = run[-1]
+                both = _union([ext[a - 1], ext[a]])
+                if not differs(both, prev[4]):
+                    prev[3] = a * step
+                elif not differs(both, geo):
+                    prev[3] = (a - 1) * step
+                else:
+                    prev[3] = (a - 1) * step
+                    run.append([a, a, (a - 1) * step, a * step, both])
+            run.append([a, b, run[-1][3] if run else 0.0, (b - 0.5) * step, geo])
+        run[0][2] = max(0.0, s * step - pad)
+        run[-1][3] = (e - 1) * step + pad
+        if pieces and run[0][2] - pieces[-1][3] < join_gap:
+            prev = pieces[-1]
+            if not differs(prev[4], run[0][4]):
+                prev[1], prev[3], prev[4] = run[0][1], run[0][3], _union([prev[4], run[0][4]])
+                run = run[1:]
+            else:
+                mid = (prev[1] - 1 + s) / 2 * step
+                prev[3] = run[0][2] = mid
+        pieces.extend(run)
+    if duration:
+        for p in pieces:
+            p[3] = min(p[3], duration)
+    out = []
+    for p in pieces:
+        if out and p[2] < out[-1][1]:
+            p[2] = out[-1][1]
+        if p[3] - p[2] > 1e-3:
+            out.append((round(p[2], 3), round(p[3], 3), p[4]))
+    return out
+
+
+def feather(line_h: float) -> int:
+    """Blur radius of the mask edge: the cover fades out instead of ending in a hard line."""
+    return max(2, int(round(0.12 * line_h)))
+
+
+def make_region(band: dict, W: int, H: int, intervals, segments=None) -> CoverRegion:
+    """segments (from build_segments) give one tight box per subtitle."""
     lh = band['line_h'] or (band['y2'] - band['y1'])
+    if segments:
+        f = feather(lh)
+        # padding around the text, plus room for the soft edge so the text
+        # itself stays fully covered
+        px, py = 0.25 * lh + 2 * f, 0.2 * lh + 2 * f
+        boxes = []
+        for a, b, (x1, y1, x2, y2) in segments:
+            bx1, by1 = max(0, _even(x1 - px)), max(0, _even(y1 - py))
+            bx2, by2 = min(W, _even(x2 + px + 1)), min(H, _even(y2 + py + 1))
+            if bx2 - bx1 >= 2 and by2 - by1 >= 2:
+                boxes.append((a, b, bx1, by1, bx2 - bx1, by2 - by1))
+        if boxes:
+            x1 = min(b[2] for b in boxes)
+            y1 = min(b[3] for b in boxes)
+            x2 = max(b[2] + b[4] for b in boxes)
+            y2 = max(b[3] + b[5] for b in boxes)
+            return CoverRegion(x=x1, y=y1, w=x2 - x1, h=y2 - y1, frame_w=W, frame_h=H,
+                               line_h=round(float(lh), 1), intervals=[(b[0], b[1]) for b in boxes],
+                               boxes=boxes)
     px, py = 0.6 * lh, 0.3 * lh
     x1 = max(0, _even(band['x1'] - px))
     y1 = max(0, _even(band['y1'] - py))
@@ -411,7 +586,20 @@ def make_region(band: dict, W: int, H: int, intervals) -> CoverRegion:
                        intervals=list(intervals))
 
 
-def sendcmd_script(intervals, mode: str = 'blur') -> str:
+def sendcmd_script(intervals, mode: str = 'blur', region: Optional[CoverRegion] = None) -> str:
+    """sendcmd file switching the cover on and off; with region.boxes it also
+    moves the cover to the box of each subtitle."""
+    if region is not None and region.boxes:
+        lines = []
+        for a, b, x, y, w, h in region.boxes:
+            if mode == 'box':
+                target, geo = BOX_FILTER_NAME, (x, y, w, h)
+            else:  # the mask lives in the cropped region
+                target, geo = MASK_FILTER_NAME, (x - region.x, y - region.y, w, h)
+            sets = ', '.join(f'[enter] {target} {k} {v}' for k, v in zip('xywh', geo))
+            switch = FILTER_NAME if mode != 'box' else BOX_FILTER_NAME
+            lines.append(f'{a:.3f}-{b:.3f} {sets}, [enter] {switch} enable 1, [leave] {switch} enable 0;')
+        return '\n'.join(lines) + '\n'
     target = FILTER_NAME if mode == 'blur' else BOX_FILTER_NAME
     lines = [f'{a:.3f}-{b:.3f} [enter] {target} enable 1, [leave] {target} enable 0;'
              for a, b in intervals]
@@ -427,6 +615,21 @@ def filter_chain(region: CoverRegion, cmd_file: str, mode: str = 'blur') -> str:
     """
     r = region
     head = f"sendcmd=f='{cmd_file}'"
+    if r.boxes:
+        if mode == 'box':
+            return (f"{head},{BOX_FILTER_NAME}=x=0:y=0:w=2:h=2"
+                    f":color=black:t=fill:enable=0")
+        sigma = max(8, int(round((r.line_h or r.h / 2) * 0.8)))
+        # Blur the area all subtitles use, then let through only the box of
+        # the current subtitle: a mask (black, with a white box moved by
+        # sendcmd, edges softened) becomes the alpha of the blurred patch.
+        return (f"{head},split=2[hsc_a][hsc_b];"
+                f"[hsc_b]crop={r.w}:{r.h}:{r.x}:{r.y},gblur=sigma={sigma}:steps=2,split=2[hsc_c][hsc_d];"
+                f"[hsc_d]drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill,"
+                f"{MASK_FILTER_NAME}=x=0:y=0:w=2:h=2:color=white:t=fill,format=gray,"
+                f"gblur=sigma={feather(r.line_h or r.h / 2)}[hsc_m];"
+                f"[hsc_c][hsc_m]alphamerge[hsc_e];"
+                f"[hsc_a][hsc_e]{FILTER_NAME}=x={r.x}:y={r.y}:enable=0")
     if mode == 'box':
         return (f"{head},{BOX_FILTER_NAME}=x={r.x}:y={r.y}:w={r.w}:h={r.h}"
                 f":color=black:t=fill:enable=0")
@@ -434,6 +637,12 @@ def filter_chain(region: CoverRegion, cmd_file: str, mode: str = 'blur') -> str:
     return (f"{head},split=2[hsc_a][hsc_b];"
             f"[hsc_b]crop={r.w}:{r.h}:{r.x}:{r.y},gblur=sigma={sigma}:steps=2[hsc_c];"
             f"[hsc_a][hsc_c]{FILTER_NAME}=x={r.x}:y={r.y}:enable=0")
+
+
+def subtitle_center(region: CoverRegion) -> float:
+    """Middle of the covered area, as a fraction of the frame height: the new
+    subtitles are centred there."""
+    return (region.y + region.h / 2) / max(1, region.frame_h)
 
 
 def subtitle_margin(region: CoverRegion) -> Tuple[bool, float]:
@@ -517,22 +726,36 @@ def detect(video: str, model_path, duration: float = 0.0, samples: int = 40,
     # Skipping non-reference frames roughly halves decoding time; fps still
     # gets a frame for every slot.
     args = ['-skip_frame:v', 'noref', '-i', str(video), '-vf', vf]
-    prev_thumb, prev_lines = None, []
+    batch = 16 if det.gpu else 8
+    pending: List[Tuple[int, np.ndarray]] = []
+    same_as = {}
+
+    def flush():
+        for (k, _), boxes in zip(pending, det.detect_batch([s for _, s in pending])):
+            found = [(b[0] * sx, b[1] * sy + top, b[2] * sx, b[3] * sy + top) for b in boxes]
+            scanned[k] = [b for b in merge_lines(found)
+                          if 0.5 * lh <= b[3] - b[1] <= 2.0 * lh and _centred(b, W)]
+        pending.clear()
+
+    prev_thumb = None
     for k, strip in enumerate(iter_frames(args, stop=stop)):
         # A strip that looks the same as the last one (still picture, same
         # subtitle) has the same answer; skip the detector for it.
         thumb = strip[::4, ::4].mean(axis=2, dtype=np.float32)
+        scanned.append([])
         if (prev_thumb is not None and prev_thumb.shape == thumb.shape
                 and float(np.abs(thumb - prev_thumb).mean()) < 1.5):
-            scanned.append(list(prev_lines))
+            same_as[k] = k - 1
         else:
-            found = [(b[0] * sx, b[1] * sy + top, b[2] * sx, b[3] * sy + top)
-                     for b in det.detect(strip, max_side=sw)]
-            prev_lines = [b for b in merge_lines(found)
-                          if 0.5 * lh <= b[3] - b[1] <= 2.0 * lh and _centred(b, W)]
-            scanned.append(prev_lines)
+            pending.append((k, strip))
+            if len(pending) >= batch:
+                flush()
         prev_thumb = thumb
         say(25 + min(74, k * 75 // total))
+    if pending:
+        flush()
+    for k in sorted(same_as):
+        scanned[k] = list(scanned[same_as[k]])
 
     band, presence = refine_band(scanned, band, W, H)
     logger.debug('[hardsub] refined band=%s', band)
@@ -541,9 +764,10 @@ def detect(video: str, model_path, duration: float = 0.0, samples: int = 40,
     intervals = build_intervals(presence, fps, duration)
     if not intervals:
         return None
-    region = make_region(band, W, H, intervals)
-    logger.debug('[hardsub] region=%s,%s %sx%s, %d intervals', region.x, region.y,
-                 region.w, region.h, len(intervals))
+    segments = build_segments(band_boxes(scanned, band, W, H), fps, band['line_h'], duration)
+    region = make_region(band, W, H, intervals, segments)
+    logger.debug('[hardsub] region=%s,%s %sx%s, %d intervals, %d boxes', region.x, region.y,
+                 region.w, region.h, len(region.intervals), len(region.boxes))
     return region
 
 

@@ -51,6 +51,9 @@ class WinActionBaseModeMixin:
         self.main.subtitle_type.show()
         self.main.cover_hardsub.show()
         self.main.film_mode.show()
+        self.main.film_cast_btn.show()
+        for _w in (self.main.film_orig_label, self.main.film_orig_slider, self.main.film_orig_value):
+            _w.show()
         self.main.rephrase.show()
 
         self.main.align_btn.show()
@@ -71,6 +74,8 @@ class WinActionBaseModeMixin:
 
         self.show_adv_status = True
         self.toggle_adv()
+        from videotrans.ui._sections_vi import refresh_sections
+        refresh_sections(self.main)
 
     def set_tiquzimu(self):
         self.main.action_tiquzimu.setChecked(True)
@@ -113,6 +118,9 @@ class WinActionBaseModeMixin:
         self.main.subtitle_type.hide()
         self.main.cover_hardsub.hide()
         self.main.film_mode.hide()
+        self.main.film_cast_btn.hide()
+        for _w in (self.main.film_orig_label, self.main.film_orig_slider, self.main.film_orig_value):
+            _w.hide()
         self.main.rephrase.show()
 
         self.main.align_btn.hide()
@@ -128,12 +136,21 @@ class WinActionBaseModeMixin:
 
         self.show_adv_status = True
         self.toggle_adv()
+        from videotrans.ui._sections_vi import refresh_sections
+        refresh_sections(self.main)
 
     def toggle_adv(self):
         self.show_adv_status = not self.show_adv_status
         self.hide_show_element(self.main.bgm_layout, self.show_adv_status)
         self.hide_show_element(self.main.dubb_thread_layout, self.show_adv_status)
         self.main.advcontainer.setVisible(self.show_adv_status)
+        # Vietnamese build: show the opened options (they are below the sections)
+        btn_text = self.main.set_adv_status.text()
+        if isinstance(btn_text, str) and btn_text.endswith(('▾', '▴')):
+            self.main.set_adv_status.setText(btn_text[:-1] + ('▴' if self.show_adv_status else '▾'))
+        if self.show_adv_status and hasattr(self.main, 'left_scroll'):
+            from PySide6.QtCore import QTimer
+            QTimer.singleShot(50, lambda: self.main.left_scroll.ensureWidgetVisible(self.main.advcontainer, 0, 12))
 
     @staticmethod
     def hide_show_element(wrap_layout, show_status):
@@ -191,6 +208,8 @@ class WinActionBaseModeMixin:
         self.main.subtitle_type.setDisabled(type)
         self.main.cover_hardsub.setDisabled(type)
         self.main.film_mode.setDisabled(type)
+        self.main.film_cast_btn.setDisabled(type)
+        self.main.film_orig_slider.setDisabled(type or not self.main.film_mode.isChecked())
         self.main.is_cuda.setDisabled(type)
         self.main.recogn_type.setDisabled(type)
         self.main.voice_autorate.setDisabled(type)

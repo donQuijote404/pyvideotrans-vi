@@ -149,6 +149,14 @@ class AppSettings:
             "hw_decode": False,
             "hardsub_cover_mode": "blur",  # blur | box, how to cover burned-in subtitles
             "hardsub_cover_fps": 3,  # frames per second scanned when looking for them
+            "resume_keep_days": 7,  # unfinished task folders are kept this many days for resuming (0 = forever)
+            "resume_unfinished": True,  # starting a stopped/failed video again continues it, even with "delete generated" on
+            "film_match_threshold": 0.6,  # voice similarity needed to recognise a saved character
+            "film_original_volume": 0.2,  # film mode: volume of the original voices under the dub, 0 = removed
+            "film_min_speed_rate": 0.8,  # film mode: slowest speed used to stretch a short dubbed line
+            "film_original_gap_volume": 0.8,  # film mode: volume of the original voices between the dubbed lines
+            "film_shorten_lines": True,  # film mode: ask the LLM to shorten dubbed lines much longer than the speech
+            "film_shorten_ratio": 1.25,  # ... when the dub is longer than this times the speech
             "bit8": False,# 针对 qwen3-tts和glmasr使用8位量化处理？
             "preset": "slow",
             "ffmpeg_cmd": "",
@@ -269,9 +277,15 @@ class AppSettings:
             "translation_wait",
             "dubbing_wait",
             "hardsub_cover_fps",
+            "film_match_threshold",
+            "film_original_volume",
+            "film_min_speed_rate",
+            "film_original_gap_volume",
+            "film_shorten_ratio",
         ]
         int_type = [
             "crf",
+            "resume_keep_days",
             "edgetts_max_concurrent_tasks",
             "edgetts_retry_nums",
             "video_codec",

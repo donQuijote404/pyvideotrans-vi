@@ -110,6 +110,7 @@ class AssembleMixin:
             self._back_music()
             self.signal(text=tr("Check original BGM..."))
             self._separate()
+            self._film_original_voice()
 
 
             _cmd=[
@@ -128,12 +129,13 @@ class AssembleMixin:
         subtitles_file, subtitle_langcode = None, None
         cover = self._detect_hardsub(duration_ms) if self.cfg.cover_hardsub else None
         cover_chain = self._cover_chain(cover)
+        speed_chain = self._speed_chain()
         if self.cfg.subtitle_type > 0:
             self.signal(text=tr("Organize subtitles for embedding..."))
             position = None
             if cover_chain and self.cfg.subtitle_type in [1, 3]:
-                from videotrans.util.hardsub_cover import subtitle_margin
-                position = subtitle_margin(cover)
+                from videotrans.util.hardsub_cover import subtitle_center
+                position = ('center', subtitle_center(cover))
             subtitles_file, subtitle_langcode = self._process_subtitles(position=position)
 
         if _video_output_ext!='.mp4':
@@ -144,7 +146,8 @@ class AssembleMixin:
         logger.debug(f'最终合并视频前：音频时长 {audio_ms}ms, 视频时长: {duration_ms}ms ' + (f'，音频大于时长 {a_v_offset}ms, 应实现视频末尾定格' if a_v_offset>0 else ''))
         # 中间处理均为 h264, 若最终输出也是264，可直接 copy
         is_copy_mode = str(self.video_codec_num) == '264'
-        burn_in = self.cfg.subtitle_type in [1, 3] or bool(cover_chain)
+        # The slow-video timeline is applied here too, so the video is encoded once
+        burn_in = self.cfg.subtitle_type in [1, 3] or bool(cover_chain) or bool(speed_chain)
         is_lossless= is_copy_mode and not self.cfg.video_autorate and not burn_in
         if is_lossless:
             logger.debug(f'当前原始视频是标准264, 输出也是264，未视频慢速，未嵌入硬字幕，实现无损输出。')
@@ -240,7 +243,10 @@ class AssembleMixin:
                 # Hard subtitles and/or covering the original ones: the video
                 # goes through a filter graph and is re-encoded.
                 soft_subs = self.cfg.subtitle_type in [2, 4]
-                vf_core = self._vf_core(subtitles_file if self.cfg.subtitle_type in [1, 3] else None, cover_chain)
+                hard_subs = self.cfg.subtitle_type in [1, 3]
+                from videotrans.util._srt_ass import bundled_fonts
+                vf_core = self._vf_core(subtitles_file if hard_subs else None, cover_chain, speed_chain,
+                                        bundled_fonts(self.cfg.cache_folder) if hard_subs else '')
                 if soft_subs:
                     cmd1.extend(["-i", subtitles_file])
                 cmd1.append('-filter_complex')
@@ -274,18 +280,18 @@ class AssembleMixin:
                 cmd3.extend([ tmp_target_mp4_basename])
                 if app_cfg.video_codec.startswith('libx') or settings.get('force_lib'):
                     logger.debug(f'[最终视频合成]不支持硬件编解码或指定了强制软编解码:\n{cmd0 + cmd1 + cmd2}')
-                    runffmpeg(cmd0 + cmd1 + subtitle_filter + cmd2 + enc_qua + cmd3,
+                    runffmpeg(self._filter_file(cmd0 + cmd1 + subtitle_filter + cmd2 + enc_qua + cmd3),
                                     cmd_dir=self.cfg.cache_folder, force_cpu=True)
                 else:
                     try:
                         hw_decode_args, vf_string, vcodec, enc_args = self._get_hard_cfg(subtitles_file, vf_core=vf_core)
                         cmd2[cmd2.index('-c:v') + 1] = vcodec
-                        self._subprocess(cmd0 + hw_decode_args + cmd1 + [vf_string] + cmd2 + enc_args + cmd3)
+                        self._subprocess(self._filter_file(cmd0 + hw_decode_args + cmd1 + [vf_string] + cmd2 + enc_args + cmd3))
                     except Exception as e:
                         cmd2[cmd2.index('-c:v') + 1] = f'libx{self.video_codec_num}'
                         logger.exception(f'硬件处理视频合成失败，回退软编 {e}', exc_info=True)
                         logger.debug(f'cmd=\n{cmd0 + cmd1 + subtitle_filter + cmd2 + enc_qua + cmd3}')
-                        runffmpeg(cmd0 + cmd1 + subtitle_filter + cmd2 + enc_qua + cmd3,
+                        runffmpeg(self._filter_file(cmd0 + cmd1 + subtitle_filter + cmd2 + enc_qua + cmd3),
                                         cmd_dir=self.cfg.cache_folder, force_cpu=True)
         except Exception as e:
             raise VideoTransError(tr('Error in embedding the final step of the subtitle dubbing')+str(e)) from e
@@ -354,7 +360,7 @@ class AssembleMixin:
         title = tr('Detecting original subtitles...')
         src = Path(self.cfg.novoice_mp4)
         cache = Path(self.cfg.cache_folder) / 'hardsub_cover.json'
-        key = f'{src.stat().st_size}:{int(src.stat().st_mtime)}:{settings.get("hardsub_cover_fps", 3)}'
+        key = f'2:{src.stat().st_size}:{int(src.stat().st_mtime)}:{settings.get("hardsub_cover_fps", 3)}'
         try:
             data = json.loads(cache.read_text(encoding='utf-8'))
             if data.get('key') == key:
@@ -401,17 +407,39 @@ class AssembleMixin:
         mode = settings.get('hardsub_cover_mode', 'blur')
         mode = mode if mode in hc.COVER_MODES else 'blur'
         cmd_file = 'hardsub_cover.cmd'
-        Path(self.cfg.cache_folder, cmd_file).write_text(hc.sendcmd_script(cover.intervals, mode), encoding='utf-8')
+        Path(self.cfg.cache_folder, cmd_file).write_text(hc.sendcmd_script(cover.intervals, mode, cover), encoding='utf-8')
         chain = hc.filter_chain(cover, cmd_file, mode)
         logger.debug(f'[hardsub] cover chain: {chain}')
         return chain
 
+    def _speed_chain(self) -> str:
+        """setpts filter for the slow-video timeline worked out at the align stage, or ''."""
+        if not self.cfg.video_autorate:
+            return ''
+        from videotrans.util import video_speed
+        segments = video_speed.load(self.cfg.cache_folder)
+        if not segments:
+            return ''
+        logger.debug(f'[video_speed] {len(segments)} segments, {video_speed.total_ms(segments)}ms after slowing down')
+        return video_speed.setpts_filter(segments)
+
+    def _filter_file(self, cmd):
+        from videotrans.util import video_speed
+        return video_speed.filter_script_args(cmd, self.cfg.cache_folder)
+
     @staticmethod
-    def _vf_core(subtitles_file, cover_chain='') -> str:
-        """The middle of a [0:v]...[v_out] chain: cover first, then burn the new subtitles on top."""
+    def _vf_core(subtitles_file, cover_chain='', speed_chain='', fontsdir='') -> str:
+        """The middle of a [0:v]...[v_out] chain.
+
+        Order matters: the cover times come from the source video, so it goes
+        before the slow-down; the new subtitles are timed for the output, so
+        they go after it.
+        """
         parts = [cover_chain] if cover_chain else []
+        if speed_chain:
+            parts.append(speed_chain)
         if subtitles_file:
-            parts.append(f"subtitles=filename='{subtitles_file}'")
+            parts.append(f"subtitles=filename='{subtitles_file}'" + (f":fontsdir='{fontsdir}'" if fontsdir else ''))
         return ','.join(parts)
 
     def _get_origin_audio(self, output,duration_ms=0):
@@ -572,6 +600,11 @@ class AssembleMixin:
                     proc.kill()
                     proc.communicate()
                     return True
+                if self._exit():
+                    proc.kill()
+                    proc.communicate()
+                    from videotrans.configure.excepts import StopTask
+                    raise StopTask('stopped')
 
         if proc.returncode != 0:
             logger.error(f"尝试使用硬件执行命令出错:{stderr}\n{stdout},{cmd=}")

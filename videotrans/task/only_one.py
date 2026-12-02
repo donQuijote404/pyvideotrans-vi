@@ -184,13 +184,27 @@ class Worker(QThread):
                 app_cfg.set_countdown(86400)
                 self._post(text=tr('The subtitle editing interface is rendering'))
                 # 将无声视频和配音文件合并为临时视频
-                runffmpeg([
-                    "-i", app_cfg.onlyone_novoice_mp4,
-                    "-i", app_cfg.onlyone_target_wav,
-                    "-c:v", "copy",
-                    "-c:a", "copy",
-                    app_cfg.onlyone_recogn2_video
-                ])
+                from videotrans.util import video_speed
+                _speed = video_speed.setpts_filter(video_speed.load(trk.cfg.cache_folder) or [])
+                if _speed:
+                    # The video is slowed down only in the final encode; do it here for the preview too
+                    runffmpeg(video_speed.filter_script_args([
+                        "-i", app_cfg.onlyone_novoice_mp4,
+                        "-i", app_cfg.onlyone_target_wav,
+                        "-filter_complex", f"[0:v]{_speed}[v]",
+                        "-map", "[v]", "-map", "1:a",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-fps_mode", "vfr",
+                        "-c:a", "copy",
+                        app_cfg.onlyone_recogn2_video
+                    ], trk.cfg.cache_folder), cmd_dir=trk.cfg.cache_folder)
+                else:
+                    runffmpeg([
+                        "-i", app_cfg.onlyone_novoice_mp4,
+                        "-i", app_cfg.onlyone_target_wav,
+                        "-c:v", "copy",
+                        "-c:a", "copy",
+                        app_cfg.onlyone_recogn2_video
+                    ])
 
                 # 等待修改二次识别出的字幕
                 self._post(text=f'{trk.cfg.target_sub}', type="edit_recogn2_subtitle")

@@ -42,7 +42,36 @@ def extract_concise_error(stderr_text: str,stdout:str="") -> str:
     return " ".join(result)
 
 
-def runffmpeg(arg, *, noextname=None, force_cpu=True, cmd_dir=None):
+def _run_stoppable(cmd, cmd_dir=None, uuid=None):
+    """subprocess.run(check=True) that kills ffmpeg when its task is stopped."""
+    from videotrans.util._task_stop import task_stopped, kill_popen
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        stdin=subprocess.DEVNULL,
+        encoding="utf-8",
+        errors='replace',
+        text=True,
+        creationflags=subprocess.CREATE_NO_WINDOW if _os == 'Windows' else 0,
+        cwd=cmd_dir
+    )
+    key = ' '.join(str(c) for c in cmd) + f' {cmd_dir or ""}'
+    while True:
+        try:
+            stdout, stderr = proc.communicate(timeout=0.5)
+            break
+        except subprocess.TimeoutExpired:
+            if task_stopped(key, uuid):
+                kill_popen(proc)
+                from videotrans.configure.excepts import StopTask
+                raise StopTask('stopped')
+    if proc.returncode != 0:
+        raise subprocess.CalledProcessError(proc.returncode, cmd, stdout, stderr)
+    return stdout
+
+
+def runffmpeg(arg, *, noextname=None, force_cpu=True, cmd_dir=None, uuid=None):
     if settings.get('force_lib'):
         force_cpu = True
 
@@ -64,17 +93,7 @@ def runffmpeg(arg, *, noextname=None, force_cpu=True, cmd_dir=None):
     try:
         if app_cfg.exit_soft:
             return
-        subprocess.run(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            encoding="utf-8",
-            errors='replace',
-            check=True,
-            text=True,
-            creationflags=subprocess.CREATE_NO_WINDOW if _os == 'Windows' else 0,
-            cwd=cmd_dir
-        )
+        _run_stoppable(cmd, cmd_dir=cmd_dir, uuid=uuid)
         if noextname:
             app_cfg.queue_novice[noextname] = "end"
         return True

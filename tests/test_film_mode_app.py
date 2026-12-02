@@ -21,9 +21,10 @@ def test_film_mode_turns_on_separation_and_speakers():
 
 
 class _Task(FilmMixin):
-    def __init__(self, tmp_path, voice_role='HoaiMy(Female/VN)'):
+    def __init__(self, tmp_path, voice_role='HoaiMy(Female/VN)', tts_type=0, cast_file=''):
         self.cfg = TaskCfgVTT(film_mode=True, cache_folder=str(tmp_path), target_dir=str(tmp_path / 'out'),
-                              voice_role=voice_role, pitch='+0Hz', tts_type=0, target_language_code='vi')
+                              voice_role=voice_role, pitch='+0Hz', tts_type=tts_type, target_language_code='vi',
+                              film_cast_file=cast_file)
         self.should_dubbing = True
         self.messages = []
 
@@ -40,9 +41,9 @@ def test_film_cast_from_saved_stats(tmp_path):
         'spk2': {'gender': 'male', 'f0': 110, 'lines': 1}}), encoding='utf-8')
     task = _Task(tmp_path)
     task._film_voice_list = lambda: ['No', 'HoaiMy(Female/VN)', 'NamMinh(Male/VN)']
-    assert task._film_line_voice(0) == ('NamMinh(Male/VN)', '+0Hz')
-    assert task._film_line_voice(1) == ('HoaiMy(Female/VN)', '+0Hz')
-    assert task._film_line_voice(3) == ('NamMinh(Male/VN)', '-8Hz')  # second male shares the voice
+    assert task._film_line_voice(0) == {'voice': 'NamMinh(Male/VN)', 'pitch': '+0Hz'}
+    assert task._film_line_voice(1) == {'voice': 'HoaiMy(Female/VN)', 'pitch': '+0Hz'}
+    assert task._film_line_voice(3) == {'voice': 'NamMinh(Male/VN)', 'pitch': '-8Hz'}  # second male shares the voice
     assert task._film_line_voice(9) is None
     assert (tmp_path / 'out' / 'film_cast.json').exists()
     cast = task._film_translation_cast([{'line': i + 1} for i in range(4)])
@@ -119,3 +120,41 @@ def test_original_audio_track_skipped(kw):
     out = []
     AssembleMixin._add_original_audio(_asm(**kw), cmd, out, '-filter_complex', '.mp4')
     assert cmd == ['-i', 'a', '-filter_complex', 'x'] and out == []
+
+
+
+def test_clone_speaks_with_each_speakers_sample(tmp_path):
+    from videotrans import tts
+    (tmp_path / 'out').mkdir()
+    for s in ('a', 'b'):
+        (tmp_path / f'{s}.wav').write_bytes(b'RIFF')
+    (tmp_path / 'speaker.json').write_text(json.dumps(['spk0', 'spk1', 'spk2']), encoding='utf-8')
+    (tmp_path / 'film_cast.json').write_text(json.dumps({
+        'spk0': {'gender': 'male', 'lines': 1, 'sample': str(tmp_path / 'a.wav'), 'sample_text': 'hi'},
+        'spk1': {'gender': 'female', 'lines': 1, 'sample': str(tmp_path / 'b.wav'), 'sample_text': 'yo'},
+        'spk2': {'gender': 'male', 'lines': 1}}), encoding='utf-8')
+    task = _Task(tmp_path, voice_role='clone', tts_type=tts.F5_TTS)
+    v = task._film_line_voice(1)
+    assert v['voice'] == 'clone' and v['ref'] == str(tmp_path / 'b.wav') and v['ref_text'] == 'yo'
+    assert task._film_line_voice(2) is None   # no sample: the usual per-line reference
+
+
+def test_cast_file_names_and_voices(tmp_path):
+    from videotrans.util import film_series as fs
+    (tmp_path / 'out').mkdir()
+    cast = tmp_path / 'show.json'
+    fs.save(cast, {'version': 1, 'model': 'm', 'characters': [
+        {'id': 'c1', 'name': 'Lan', 'gender': 'female', 'voices': {'0': {'voice': 'HoaiMy(Female/VN)', 'pitch': '+5Hz'}}},
+        {'id': 'c2', 'name': 'Minh', 'gender': 'male', 'voices': {}}]})
+    (tmp_path / 'speaker.json').write_text(json.dumps(['spk0', 'spk1', 'spk0']), encoding='utf-8')
+    (tmp_path / 'film_cast.json').write_text(json.dumps({
+        'spk0': {'gender': 'male', 'lines': 2, 'character': 'c2'},
+        'spk1': {'gender': 'female', 'lines': 1, 'character': 'c1'}}), encoding='utf-8')
+    task = _Task(tmp_path, cast_file=str(cast))
+    task._film_voice_list = lambda: ['HoaiMy(Female/VN)', 'NamMinh(Male/VN)']
+    assert task._film_line_voice(1) == {'voice': 'HoaiMy(Female/VN)', 'pitch': '+5Hz'}
+    assert task._film_line_voice(0)['voice'] == 'NamMinh(Male/VN)'
+    # the automatic choice is kept in the cast file for the next episodes
+    assert fs.voice_for(fs.by_id(fs.load(cast))['c2'], 0) == {'voice': 'NamMinh(Male/VN)', 'pitch': '+0Hz'}
+    cast_text = task._film_translation_cast([{'line': 1}, {'line': 2}, {'line': 3}])['srt']
+    assert '- Minh: male' in cast_text and '2 Lan' in cast_text
