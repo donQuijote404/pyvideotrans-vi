@@ -29,7 +29,6 @@ def _configured_secrets():
         from videotrans.configure.config import params, settings
         items = list(params.to_dict().items())
         items.append(('hf_token', settings.get('hf_token', '')))
-        items.append(('update_token', settings.get('update_token', '')))
     except Exception:
         return secrets
     for name, value in items:
