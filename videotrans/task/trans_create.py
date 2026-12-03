@@ -71,6 +71,9 @@ class TransCreate(
             # Kept across restarts so a stopped or crashed task can continue (see _resume.py)
             from videotrans.task._resume import task_folder
             self.cfg.cache_folder = task_folder(self.uuid) if self.uuid else f"{config.TEMP_DIR}/{self.uuid}"
+        # Channels still write temporary files (logs of model processes, audio lists) in
+        # TEMP_DIR/<uuid>, which used to be the cache folder and so always existed.
+        Path(f"{config.TEMP_DIR}/{self.uuid}").mkdir(parents=True, exist_ok=True)
         from videotrans.task._resume import is_unfinished
         if self.cfg.clear_cache and settings.get('resume_unfinished', True) and is_unfinished(self.cfg.cache_folder):
             # "Delete generated" clears the results of a finished run; an unfinished one is continued

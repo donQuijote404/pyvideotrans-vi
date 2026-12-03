@@ -63,6 +63,10 @@ class BaseRecogn(BaseCon):
 
     def __post_init__(self):
         super().__post_init__()
+        # the recognisers write their logs and audio lists in TEMP_DIR/<uuid>; the task's own
+        # cache folder is elsewhere now (tmp/tasks/<uuid>, see task/_resume.py), so make sure it exists
+        from videotrans.configure import config as _config
+        Path(f'{_config.TEMP_DIR}/{self.uuid}').mkdir(parents=True, exist_ok=True)
         if self.asr_wait is None:
             self.asr_wait = float(settings.get('asr_wait', 0) or 0)
         # 常见标点

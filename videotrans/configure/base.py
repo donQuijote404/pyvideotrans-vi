@@ -264,6 +264,7 @@ class BaseCon:
         logs_file = kwargs.get('logs_file',f'{TEMP_ROOT}/{_st}.log')
         status_dict={"is_end":False}
         try:
+            Path(logs_file).parent.mkdir(parents=True, exist_ok=True)
             Path(logs_file).touch()
             threading.Thread(target=self._signal_of_process, args=(logs_file,status_dict), daemon=True).start()
             # 没有明确指定时才使用自动获取
