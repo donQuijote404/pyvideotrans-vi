@@ -11,7 +11,10 @@ keep log excerpts in English as they are.
   with the parts pyvideotrans-v4.19-vi-win64-gpu.7z.00x.
 - Steps worth reading: "Vietnamese build tests" (pytest summary), "Smoke test - CLI selftest" (lines with
   "text detector" and "selftest:"), "Assemble bundle" (downloads ffmpeg from BtbN/FFmpeg-Builds, rubberband,
-  the OCR model), "Package", "Publish GitHub Release".
+  the OCR model and the film-mode models), "Remove files created by the smoke tests" (lines "bundled: models/..."
+  and warnings "model not in the bundle" — report every warning), "Package", "Publish GitHub Release".
+- Sanity check: compare the size of the .7z parts with the previous release; when the build was meant to add or
+  remove files and the size did not change, say so (a clean-up step once deleted the bundled models).
 - The gh CLI is logged in through GH_TOKEN. Use `-R donQuijote404/pyvideotrans-vi` on every gh command.
 
 ## What you may do

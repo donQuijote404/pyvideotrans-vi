@@ -94,7 +94,13 @@ jobs:
       - name: Assemble bundle
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: ./packaging/windows/assemble.ps1 -Dist $env:APP_DIR -Variant ${{ matrix.variant }} -Version ${{ steps.ver.outputs.version }}
+        run: |
+          ./packaging/windows/assemble.ps1 -Dist $env:APP_DIR -Variant ${{ matrix.variant }} -Version ${{ steps.ver.outputs.version }}
+          # remember the bundled models: the clean-up after the smoke tests must keep them
+          $models = (Resolve-Path "$env:APP_DIR/models").Path
+          Get-ChildItem $models -Recurse -File | ForEach-Object { $_.FullName.Substring($models.Length + 1) } |
+            Set-Content -Encoding utf8 "$env:RUNNER_TEMP/bundled-models.txt"
+          Get-Content "$env:RUNNER_TEMP/bundled-models.txt"
 
       - name: Smoke test - CLI selftest
         run: |
@@ -120,8 +126,18 @@ jobs:
         run: |
           foreach ($f in 'params.json','cfg.json','codec.json','ass.json','languages.json','webui_state.json','devices.json','glossary.txt') {
             Remove-Item "$env:APP_DIR/videotrans/$f", "$env:APP_DIR/videotrans/$f.bak" -ErrorAction SilentlyContinue }
-          foreach ($d in 'logs','tmp','models','output') {
+          foreach ($d in 'logs','tmp','output') {
             if (Test-Path "$env:APP_DIR/$d") { Get-ChildItem "$env:APP_DIR/$d" -Force | Remove-Item -Recurse -Force } }
+          # models: remove only what the smoke tests downloaded, keep the bundled ones
+          $models = (Resolve-Path "$env:APP_DIR/models").Path
+          $keep = @()
+          if (Test-Path "$env:RUNNER_TEMP/bundled-models.txt") { $keep = @(Get-Content "$env:RUNNER_TEMP/bundled-models.txt") }
+          Get-ChildItem $models -Recurse -File | Where-Object { $keep -notcontains $_.FullName.Substring($models.Length + 1) } |
+            ForEach-Object { Write-Host "removing $($_.FullName)"; Remove-Item $_.FullName -Force }
+          Get-ChildItem $models -Recurse -Directory | Sort-Object { $_.FullName.Length } -Descending |
+            Where-Object { -not (Get-ChildItem $_.FullName -Force) } | Remove-Item -Force
+          foreach ($m in 'onnx/vocals.fp16.onnx','onnx/accompaniment.fp16.onnx','onnx/3dspeaker_speech_eres2net_large_sv_zh-cn_3dspeaker_16k.onnx','onnx/seg_model.onnx','ocr/ch_PP-OCRv4_det_infer.onnx') {
+            if (Test-Path "$models/$m") { Write-Host "bundled: models/$m" } else { Write-Host "::warning::model not in the bundle: models/$m" } }
           Remove-Item "$env:APP_DIR/start_error.txt" -ErrorAction SilentlyContinue
 
       - name: Package (.7z, split at 1900 MB for GitHub Releases)
