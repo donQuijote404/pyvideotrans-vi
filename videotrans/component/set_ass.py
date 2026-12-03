@@ -198,10 +198,15 @@ class PreviewWidget(QGraphicsView):
                 stroker.setWidth(effective_outline * 2)
                 stroker.setCapStyle(Qt.RoundCap)
                 stroker.setJoinStyle(Qt.RoundJoin)
-                widened_shadow = stroker.createStroke(shadow_path) + shadow_path
-                shadow_item = QGraphicsPathItem(widened_shadow)
+                # The shadow is the text plus its outline. Two path items instead of one
+                # united path: QPainterPath union of a text outline takes seconds on Windows
+                # for thick outlines, and the preview is redrawn on every change ("Not responding").
+                shadow_item = QGraphicsPathItem(stroker.createStroke(shadow_path))
                 shadow_item.setPen(Qt.NoPen)
                 shadow_item.setBrush(QBrush(back_color))
+                shadow_fill = QGraphicsPathItem(shadow_path, shadow_item)
+                shadow_fill.setPen(Qt.NoPen)
+                shadow_fill.setBrush(QBrush(back_color))
                 self.scene.addItem(shadow_item)
                 self.items.append(shadow_item)
                 shadow_item.setZValue(-2)
@@ -695,6 +700,22 @@ class SET_ASS(QDialog):
         }
         return style
 
-    def update_preview(self):
+    def update_preview(self, *_):
+        # Coalesce: typing a size or holding an arrow fires many changes; draw once they stop
+        if getattr(self, '_preview_timer', None) is None:
+            self._preview_timer = QTimer(self)
+            self._preview_timer.setSingleShot(True)
+            self._preview_timer.timeout.connect(self._render_preview)
+        self._preview_timer.start(80)
+
+    def _render_preview(self):
+        import time
         style = self.get_current_style()
+        t = time.time()
         self.preview_widget.update_preview(style)
+        took = time.time() - t
+        if took > 0.5:  # a report of "Not responding" here should come with this line in the log
+            from videotrans.configure.config import logger
+            logger.warning(f"[set_ass] preview took {took:.1f}s: font={style.get('Fontname')!r} "
+                           f"size={style.get('Fontsize')} outline={style.get('Outline')} shadow={style.get('Shadow')} "
+                           f"border={style.get('BorderStyle')} spacing={style.get('Spacing')}")

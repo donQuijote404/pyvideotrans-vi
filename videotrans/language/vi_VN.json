@@ -1347,7 +1347,7 @@
   "resume_unfinished_notice": "Khi chạy lại một video đã bị dừng hoặc lỗi, app làm tiếp từ chỗ đã dừng (dùng lại phần tách tiếng, phụ đề, bản dịch và các câu đã lồng tiếng), kể cả khi đang tích 'Xóa kết quả'. 'Xóa kết quả' vẫn xóa kết quả của các video đã làm xong.",
   "film_original_voice_mixing": "Đang trộn giọng gốc (nhỏ hơn) vào lồng tiếng...",
   "film_original_volume_title": "Âm lượng giọng gốc (lồng tiếng phim)",
-  "film_original_volume_notice": "Lồng tiếng phim: giọng gốc được giữ lại dưới lồng tiếng với âm lượng này, từ 0 đến 1. 0 là bỏ hẳn giọng gốc, 1 là giữ nguyên độ to. Mặc định 0.2. Không áp dụng khi bật làm chậm video.",
+  "film_original_volume_notice": "Lồng tiếng phim: giọng gốc được giữ lại dưới lồng tiếng với âm lượng này, từ 0 đến 1. 0 là bỏ hẳn giọng gốc, 1 là giữ nguyên độ to. Mặc định 0.2. Không áp dụng khi bật làm chậm video. Tích 'Lồng tiếng phim' để chỉnh.",
   "Original voices": "Giọng gốc",
   "Import font...": "Nhập font...",
   "import_font_tips": "Thêm font .ttf hoặc .otf cho phụ đề cứng. Font được chép vào videotrans/styles/fonts và dùng khi ghép video, không cần cài vào máy.",
@@ -1374,10 +1374,10 @@
   "drop_no_media": "Không có tệp video hoặc âm thanh nào dùng được trong các tệp vừa thả",
   "task_list_empty": "Tiến độ xử lý từng video sẽ hiện ở đây sau khi bấm Bắt đầu",
   "film_shortening": "Rút gọn {} câu dịch quá dài so với lời gốc...",
-  "film_original_gap_volume_title": "Âm lượng giọng gốc giữa các câu thoại (lồng tiếng phim)",
-  "film_original_gap_volume_notice": "Lồng tiếng phim: lúc không ai nói (giữa các câu thoại), giọng gốc được tăng lên mức này để giữ tiếng la hét, tiếng cười, tiếng thở... Trong lúc có thoại, giọng gốc ở mức của thanh 'Giọng gốc'. Từ 0 đến 1, mặc định 0.8. Đặt bằng hoặc thấp hơn mức 'Giọng gốc' để giữ một mức cố định.",
   "film_shorten_lines_title": "Rút gọn câu dịch quá dài bằng AI (lồng tiếng phim)",
   "film_shorten_lines_notice": "Lồng tiếng phim: câu lồng tiếng dài hơn hẳn lúc nhân vật nói sẽ được AI viết lại ngắn hơn nhưng giữ nghĩa, rồi lồng tiếng lại, để giọng không phải đọc quá nhanh. Dùng kênh dịch AI đang chọn, nếu không có thì dùng kênh AI của 'Hiệu chỉnh bằng LLM'. Phụ đề cũng đổi theo câu đã rút gọn.",
   "film_shorten_ratio_title": "Ngưỡng rút gọn câu dài (lồng tiếng phim)",
-  "film_shorten_ratio_notice": "Câu lồng tiếng dài hơn lời gốc quá số lần này thì được rút gọn (ví dụ 1.25 là dài hơn 25%). Câu dài ít hơn chỉ được đọc nhanh lên. Mặc định 1.25."
+  "film_shorten_ratio_notice": "Câu lồng tiếng dài hơn lời gốc quá số lần này thì được rút gọn (ví dụ 1.25 là dài hơn 25%). Câu dài ít hơn chỉ được đọc nhanh lên. Mặc định 1.25.",
+  "film_original_gap_boost_title": "Hệ số giọng gốc giữa các câu thoại (lồng tiếng phim)",
+  "film_original_gap_boost_notice": "Lồng tiếng phim: lúc không ai nói (giữa các câu thoại), giọng gốc to gấp số lần này so với mức của thanh 'Giọng gốc' (tối đa 100%), để giữ tiếng la hét, tiếng cười, tiếng thở. Ví dụ thanh 20% và hệ số 3 thì giữa các câu là 60%; thanh 10% thì 30%. Đặt 1 để giọng gốc giữ đúng một mức. Mặc định 3."
 }

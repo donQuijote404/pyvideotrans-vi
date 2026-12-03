@@ -1346,7 +1346,7 @@
   "resume_unfinished_notice": "再次處理已停止或出錯的影片時，從中斷處繼續（重用已分離的音訊、字幕、翻譯和已配音的句子），即使勾選了「清理已生成」。「清理已生成」仍會清除已完成影片的結果。",
   "film_original_voice_mixing": "正在混入原聲（降低音量）...",
   "film_original_volume_title": "原聲音量（電影配音）",
-  "film_original_volume_notice": "電影配音：保留在配音下方的原始人聲音量，0 到 1。0 為完全去除，1 為保持原音量。預設 0.2。影片慢速時不生效。",
+  "film_original_volume_notice": "電影配音：保留在配音下方的原始人聲音量，0 到 1。0 為完全去除，1 為保持原音量。預設 0.2。影片慢速時不生效。 勾選「影視配音」後可調整。",
   "Original voices": "原聲",
   "Import font...": "匯入字型...",
   "import_font_tips": "為硬字幕加入 .ttf 或 .otf 字型。字型會複製到 videotrans/styles/fonts，合成影片時使用，無需安裝到系統。",
@@ -1373,10 +1373,10 @@
   "drop_no_media": "拖放的檔案中沒有可用的影片或音訊",
   "task_list_empty": "點擊開始後，每個影片的處理進度會顯示在這裡",
   "film_shortening": "正在縮短 {} 條比原話長太多的譯文...",
-  "film_original_gap_volume_title": "台詞之間的原聲音量（影視配音）",
-  "film_original_gap_volume_notice": "影視配音：無人說話時原聲提高到此音量，保留喊叫、笑聲、呼吸聲；有台詞時保持「原聲」滑桿的音量。0 到 1，預設 0.8。設為不高於「原聲」音量則保持固定音量。",
   "film_shorten_lines_title": "用 AI 縮短過長的譯文（影視配音）",
   "film_shorten_lines_notice": "影視配音：配音比原話長很多的台詞由 AI 改寫得更短但保持原意，並重新配音，避免語速過快。使用任務的 AI 翻譯管道，否則使用「LLM 重新斷句」的 AI 管道。字幕隨之更新。",
   "film_shorten_ratio_title": "縮短台詞的門檻（影視配音）",
-  "film_shorten_ratio_notice": "配音長度超過原話的此倍數時縮短（1.25 即長 25%）。超出較少的只加速。預設 1.25。"
+  "film_shorten_ratio_notice": "配音長度超過原話的此倍數時縮短（1.25 即長 25%）。超出較少的只加速。預設 1.25。",
+  "film_original_gap_boost_title": "台詞之間原聲的倍數（影視配音）",
+  "film_original_gap_boost_notice": "影視配音：無人說話時原聲為「原聲」滑桿音量的此倍數（最高 100%），保留喊叫、笑聲、呼吸聲。例如滑桿 20%、倍數 3 時台詞之間為 60%。設為 1 則保持固定音量。預設 3。"
 }

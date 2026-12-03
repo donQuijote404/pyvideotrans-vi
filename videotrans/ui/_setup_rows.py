@@ -8,6 +8,24 @@ from videotrans.util.help_role import get_audiocpp_rolelist
 _channel_com = 200
 
 
+
+class JumpSlider(QtWidgets.QSlider):
+    """A slider whose groove sets the value where it is clicked (not a page step),
+    and which can then be dragged on."""
+
+    def mousePressEvent(self, event):
+        if event.button() == QtCore.Qt.MouseButton.LeftButton and self.isEnabled():
+            opt = QtWidgets.QStyleOptionSlider()
+            self.initStyleOption(opt)
+            handle = self.style().subControlRect(QtWidgets.QStyle.ComplexControl.CC_Slider, opt,
+                                                 QtWidgets.QStyle.SubControl.SC_SliderHandle, self)
+            if not handle.contains(event.position().toPoint()):
+                span = max(1, self.width() - handle.width())
+                x = int(event.position().x()) - handle.width() // 2
+                self.setValue(QtWidgets.QStyle.sliderValueFromPosition(
+                    self.minimum(), self.maximum(), max(0, min(span, x)), span, opt.upsideDown))
+        super().mousePressEvent(event)
+
 def _create_file_row(ui, parent):
     layout = QtWidgets.QHBoxLayout()
     layout.setObjectName("horizontalLayout_6")
@@ -210,7 +228,7 @@ def _create_tts_row(ui, parent):
     layout.addWidget(ui.film_cast_btn)
     # Film dubbing: how loud the original voices stay under the dub
     ui.film_orig_label = QtWidgets.QLabel(parent)
-    ui.film_orig_slider = QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal, parent)
+    ui.film_orig_slider = JumpSlider(QtCore.Qt.Orientation.Horizontal, parent)
     ui.film_orig_slider.setObjectName("film_orig_slider")
     ui.film_orig_slider.setRange(0, 100)
     ui.film_orig_slider.setSingleStep(5)

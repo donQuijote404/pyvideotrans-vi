@@ -1279,7 +1279,7 @@
   "resume_unfinished_notice": "Starting a video that was stopped or failed continues where it stopped (separated audio, subtitles, translation and dubbed lines are reused), even when 'Delete generated' is ticked. 'Delete generated' still clears the results of videos that finished.",
   "film_original_voice_mixing": "Mixing in the original voices (quieter)...",
   "film_original_volume_title": "Original voices volume (film)",
-  "film_original_volume_notice": "Film dubbing: volume of the original voices kept under the dub, from 0 to 1. 0 removes them completely, 1 keeps them as loud as before. Default 0.2. Not applied when the video is slowed down.",
+  "film_original_volume_notice": "Film dubbing: volume of the original voices kept under the dub, from 0 to 1. 0 removes them completely, 1 keeps them as loud as before. Default 0.2. Not applied when the video is slowed down. Tick 'Film dubbing' to change it.",
   "Original voices": "Original voices",
   "Import font...": "Import font...",
   "import_font_tips": "Add a .ttf or .otf font for hard subtitles. It is copied into videotrans/styles/fonts and used by the video encoder, so it does not need to be installed on the computer.",
@@ -1306,10 +1306,10 @@
   "drop_no_media": "None of the dropped files is a video or audio file",
   "task_list_empty": "The progress of each video shows here once you press Start",
   "film_shortening": "Shortening {} translated lines that are too long for the speech...",
-  "film_original_gap_volume_title": "Original voices between the lines (film dubbing)",
-  "film_original_gap_volume_notice": "Film dubbing: when nobody speaks, the original voices come up to this volume, keeping shouts, laughs and breathing. While a line is spoken they stay at the 'Original voices' level. 0 to 1, default 0.8. Set it at or below that level for one fixed volume.",
   "film_shorten_lines_title": "Shorten lines that are too long with AI (film dubbing)",
   "film_shorten_lines_notice": "Film dubbing: a dubbed line much longer than the speech is rewritten shorter by the AI, keeping its meaning, and dubbed again, so the voice does not have to rush. Uses the AI translation channel of the task, else the AI channel of 'LLM re-segmenting'. The subtitles follow the new wording.",
   "film_shorten_ratio_title": "Shorten lines longer than (film dubbing)",
-  "film_shorten_ratio_notice": "A dubbed line longer than the speech by more than this factor is shortened (1.25 = 25 % longer). Shorter overruns are only sped up. Default 1.25."
+  "film_shorten_ratio_notice": "A dubbed line longer than the speech by more than this factor is shortened (1.25 = 25 % longer). Shorter overruns are only sped up. Default 1.25.",
+  "film_original_gap_boost_title": "Original voices between the lines, factor (film dubbing)",
+  "film_original_gap_boost_notice": "Film dubbing: when nobody speaks, the original voices are this many times the 'Original voices' level (at most 100 %), keeping shouts, laughs and breathing. Slider 20 % and factor 3 give 60 % between the lines; 10 % gives 30 %. 1 keeps one fixed level. Default 3."
 }

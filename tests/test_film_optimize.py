@@ -146,6 +146,14 @@ def test_duck_follows_dub_and_original_lines(tmp_path):
     assert 0.2 < level(0.9, 0.95) < 0.8 or level(0.9, 0.95) == pytest.approx(0.2, abs=0.05)
 
 
+def test_gap_level_follows_the_slider():
+    assert film_duck.gap_level(0.2, 3) == pytest.approx(0.6)
+    assert film_duck.gap_level(0.1, 3) == pytest.approx(0.3)
+    assert film_duck.gap_level(0.5, 3) == 1.0      # never above 100 %
+    assert film_duck.gap_level(0.2, 1) == pytest.approx(0.2)  # 1 = one fixed level
+    assert film_duck.gap_level(0.2, 0.5) == pytest.approx(0.2)
+
+
 def test_gain_curve_is_low_through_the_whole_mask():
     m = np.zeros(200, dtype=bool)
     m[80:120] = True

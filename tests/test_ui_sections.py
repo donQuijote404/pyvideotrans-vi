@@ -77,3 +77,42 @@ def test_side_bar_buttons_trigger_the_actions(qapp):
     ui.action_tiquzimu.setChecked(True)
     assert ui.side_buttons["action_biaozhun"].property("current") is False
     assert ui.side_buttons["action_tiquzimu"].property("current") is True
+
+
+def test_slider_click_jumps_to_the_position(qapp):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from videotrans.ui._setup_rows import JumpSlider
+    sl = JumpSlider(Qt.Orientation.Horizontal)
+    sl.setRange(0, 100)
+    sl.setPageStep(10)
+    sl.resize(110, 20)
+    sl.setValue(20)
+    QTest.mouseClick(sl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(105, 10))
+    assert sl.value() >= 90
+    QTest.mouseClick(sl, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(3, 10))
+    assert sl.value() <= 10
+
+
+@pytest.mark.parametrize("shadow", [0, 2])
+def test_style_preview_is_quick(qapp, shadow):
+    """The hard-subtitle style editor redraws its preview on every change (reported
+    "Not responding" on Windows when changing the font size)."""
+    import time
+    from videotrans.component.set_ass import SET_ASS
+    from videotrans.configure.constants import DEFAULT_STYLE
+    from PySide6.QtGui import QFont
+    w = SET_ASS()
+    name = DEFAULT_STYLE['Fontname']
+    w.font_combo.setCurrentFont(QFont(w._qt_family.get(name, name)))
+    w.shadow_spin.setValue(shadow)
+    w.outline_spin.setValue(2)
+    slowest = 0.0
+    for size in (12, 18, 30, 48, 72, 110, 150, 200):
+        w.font_size_spin.setValue(size)
+        t = time.time()
+        w._render_preview()
+        slowest = max(slowest, time.time() - t)
+    print(f"slowest preview (shadow={shadow}): {slowest:.3f}s, font={w.get_current_style()['Fontname']}")
+    w.deleteLater()
+    assert slowest < 2.0

@@ -17,6 +17,12 @@ import numpy as np
 HOP_S = 0.01
 
 
+def gap_level(under: float, boost: float) -> float:
+    """Level between the lines: the "Original voices" level times boost (at most 1),
+    so the slider moves both levels together. boost <= 1 keeps one fixed level."""
+    return min(1.0, max(0.0, under) * max(1.0, boost))
+
+
 def speech_mask(ranges_ms: Sequence[Tuple[float, float]], n: int, hop_s: float = HOP_S) -> np.ndarray:
     mask = np.zeros(n, dtype=bool)
     for a, b in ranges_ms:

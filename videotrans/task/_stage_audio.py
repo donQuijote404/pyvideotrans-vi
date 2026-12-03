@@ -114,11 +114,14 @@ class AudioMixin:
             self.signal(text=tr('film_original_voice_mixing'))
             out = Path(self.cfg.cache_folder + f'/{time.time()}-orig.wav').as_posix()
             level = f'{min(vol, 1.0):.3f}'
-            # Louder between the lines, at the set volume under the dialogue
+            # Louder between the lines (the slider level times film_original_gap_boost),
+            # at the slider level under the dialogue
+            from videotrans.util.film_duck import gap_level
             try:
-                gap = min(1.0, max(0.0, float(settings.get('film_original_gap_volume', 0.8))))
+                boost = float(settings.get('film_original_gap_boost', 3.0))
             except (TypeError, ValueError):
-                gap = 0.8
+                boost = 3.0
+            gap = gap_level(min(vol, 1.0), boost)
             if gap > vol:
                 try:
                     from videotrans.util import film_duck

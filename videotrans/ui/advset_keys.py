@@ -75,7 +75,7 @@ notices = {
     'trans': ['trans_thread', 'aitrans_thread', 'translation_wait',  'ultimate_mini', 'aitrans_temperature', 'aitrans_context'],
     'dubbing': ['dubbing_thread', 'dubbing_wait', 'dubbing_normalize','remove_dubb_silence', 'remove_dubb_all_silence',
                 'remove_dubb_silence_level', 'save_segment_audio', 'normal_text', 'edgetts_max_concurrent_tasks',
-                'edgetts_retry_nums', 'film_match_threshold', 'film_original_volume', 'film_original_gap_volume'],
+                'edgetts_retry_nums', 'film_match_threshold', 'film_original_volume', 'film_original_gap_boost'],
     'justify': ['max_audio_speed_rate', 'film_min_speed_rate', 'film_shorten_lines', 'film_shorten_ratio', 'max_video_pts_rate', 'cjk_len', 'other_len'],
     'prompt_init': prompt_a
 }

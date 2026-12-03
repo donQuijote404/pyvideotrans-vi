@@ -154,7 +154,7 @@ class AppSettings:
             "film_match_threshold": 0.6,  # voice similarity needed to recognise a saved character
             "film_original_volume": 0.2,  # film mode: volume of the original voices under the dub, 0 = removed
             "film_min_speed_rate": 0.8,  # film mode: slowest speed used to stretch a short dubbed line
-            "film_original_gap_volume": 0.8,  # film mode: volume of the original voices between the dubbed lines
+            "film_original_gap_boost": 3.0,  # film mode: original voices between the lines = slider level x this (max 100 %)
             "film_shorten_lines": True,  # film mode: ask the LLM to shorten dubbed lines much longer than the speech
             "film_shorten_ratio": 1.25,  # ... when the dub is longer than this times the speech
             "bit8": False,# 针对 qwen3-tts和glmasr使用8位量化处理？
@@ -280,7 +280,7 @@ class AppSettings:
             "film_match_threshold",
             "film_original_volume",
             "film_min_speed_rate",
-            "film_original_gap_volume",
+            "film_original_gap_boost",
             "film_shorten_ratio",
         ]
         int_type = [
