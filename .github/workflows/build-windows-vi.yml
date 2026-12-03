@@ -75,7 +75,7 @@ jobs:
         run: uv run --no-sync python -c "import torch; print(torch.__version__, 'cuda', torch.version.cuda)"
 
       - name: Vietnamese build tests
-        run: uv run --no-sync pytest -q -p no:cacheprovider tests/test_vi_tn.py tests/test_hardsub_cover.py tests/test_hardsub_cover_app.py tests/test_atomic_json.py tests/test_film_cast.py tests/test_film_mode_app.py tests/test_film_series.py tests/test_film_clone_dubbing.py tests/test_video_speed.py tests/test_resume.py tests/test_task_stop.py tests/test_film_sync_mix.py tests/test_sub_fonts.py tests/test_ui_sections.py tests/test_film_optimize.py tests/test_temp_folders.py
+        run: uv run --no-sync pytest -q -p no:cacheprovider tests/test_vi_tn.py tests/test_hardsub_cover.py tests/test_hardsub_cover_app.py tests/test_atomic_json.py tests/test_film_cast.py tests/test_film_mode_app.py tests/test_film_series.py tests/test_film_clone_dubbing.py tests/test_video_speed.py tests/test_resume.py tests/test_task_stop.py tests/test_film_sync_mix.py tests/test_sub_fonts.py tests/test_ui_sections.py tests/test_film_optimize.py tests/test_temp_folders.py tests/test_model_fallback.py tests/test_gemini_timeout.py
 
       - name: Full test suite (informational)
         continue-on-error: true

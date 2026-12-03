@@ -8,6 +8,7 @@ from typing import Union, Dict, List
 from google import genai
 from google.genai.errors import APIError
 from google.genai import types
+from videotrans.util import gemini_http
 from tenacity import retry, stop_after_attempt, wait_fixed, retry_if_not_exception_type, before_log, after_log
 from videotrans.configure.config import params, logger, settings
 from videotrans.configure.excepts import NO_RETRY_EXCEPT, StopTask
@@ -49,10 +50,8 @@ class GEMINITTS(BaseTTS):
         api_key = api_keys[random.randint(0,len(api_keys)-1)]
         client = genai.Client(
             api_key=api_key,
-            http_options = types.HttpOptions(
-                client_args={'proxy': self.proxy_str},
-                async_client_args={'proxy': self.proxy_str},
-            ) if self.proxy_str else None
+            # a timeout, so a request without an answer does not wait for ever (util/gemini_http.py)
+            http_options = gemini_http.http_options(self.proxy_str, gemini_http.TTS_TIMEOUT_S)
         )
 
 

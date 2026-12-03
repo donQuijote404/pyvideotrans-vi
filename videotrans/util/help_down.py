@@ -284,6 +284,16 @@ def down_file_from_hf(local_dir, urls=None, callback=None) -> bool:
                 logger.warning(f'下载[{filename}]异常: {e}，正在进行重试 ({retries}/{max_retries})')
                 status_code= getattr(e.response,"status_code",0) if hasattr(e,'response') else 0
                 if status_code==404 or retries >= max_retries:
+                    # Vietnamese build: some models were removed from the HF repo; get them from their publisher
+                    from videotrans.util import model_fallback
+                    if model_fallback.has_fallback(filename):
+                        try:
+                            if model_fallback.fetch(filename, local_dir, callback, proxy):
+                                temp_file_path.unlink(missing_ok=True)
+                                logger.info(f'[{filename}] downloaded from the second source')
+                                break
+                        except Exception as e2:
+                            logger.warning(f'[{filename}] second source failed too: {e2}')
                     raise DownloadModelsError(
                         tr("downloading all files", local_dir) + f'\n[{url}]\n\n多次重试后仍然失败: {e}')
 

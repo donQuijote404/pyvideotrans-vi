@@ -81,6 +81,25 @@ try {
     Write-Warning "text detection model not bundled: $_"
 }
 
+# 5c. models of film mode: voice/music separation (spleeter, the default) and built-in speaker
+# diarization. They vanished from the HF repo the app downloads from (Nov 2026), so they are
+# bundled from their publisher (sherpa-onnx). Not fatal: the app has the same fallback.
+try {
+    $onnx = Join-Path $Dist 'models/onnx'
+    New-Item -ItemType Directory -Force -Path $onnx | Out-Null
+    $tmpm = Join-Path ([IO.Path]::GetTempPath()) ("pvt-m-" + [guid]::NewGuid())
+    New-Item -ItemType Directory -Force -Path $tmpm | Out-Null
+    Invoke-WebRequest 'https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/sherpa-onnx-spleeter-2stems-fp16.tar.bz2' -OutFile "$tmpm/spleeter.tar.bz2"
+    tar -xjf "$tmpm/spleeter.tar.bz2" -C $tmpm
+    Copy-Item "$tmpm/sherpa-onnx-spleeter-2stems-fp16/vocals.fp16.onnx", "$tmpm/sherpa-onnx-spleeter-2stems-fp16/accompaniment.fp16.onnx" -Destination $onnx -Force
+    Invoke-WebRequest 'https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_eres2net_large_sv_zh-cn_3dspeaker_16k.onnx' -OutFile "$onnx/3dspeaker_speech_eres2net_large_sv_zh-cn_3dspeaker_16k.onnx"
+    Invoke-WebRequest 'https://huggingface.co/mortimerme/repocollect/resolve/main/onnx/seg_model.onnx?download=true' -OutFile "$onnx/seg_model.onnx"
+    Remove-Item $tmpm -Recurse -Force -ErrorAction SilentlyContinue
+    Get-ChildItem $onnx | Format-Table Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
+} catch {
+    Write-Warning "film mode models not bundled: $_"
+}
+
 # 6. version / variant info
 @"
 pyVideoTrans $Version ($Variant)
